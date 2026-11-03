@@ -20,3 +20,6 @@ Requires Python with Tkinter. Each launch starts with fresh inventory and logs.
 - For timed closure, click **Record Removal**, then **Advance Simulated Time**. Time advances manually.
 - Use **Simulation / Testing Controls** to test connection loss, faults, repair, and battery power.
 - Drawer panels show inventory and limits. Low-stock warnings and monitoring messages update automatically.
+
+- Works Cited:
+- OpenAI. (2026). ChatGPT [Large language model]. https://chatgpt.com/
