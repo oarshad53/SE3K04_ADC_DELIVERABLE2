@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 adc_state.json
 adc_state.json.tmp
+TESTING_SUMMARY.md
