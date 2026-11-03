@@ -1,0 +1,187 @@
+"""Run with: python main.py | Demo: python main.py --demo
+
+Educational simulator only: no real cabinet, medication, or hospital connection.
+"""
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+from modules.authentication import AuthenticationAndAccessControl
+from modules.communication import CommunicationManager
+from modules.data_store import LocalDataStore
+from modules.dispensing import DispensingController
+from modules.drawer_adapter import MedicationDrawerAdapter
+from modules.event_logger import EventLogger
+from modules.inventory import InventoryManager
+from modules.operational_modes import FaultAndOperationalModeManager
+from modules.power_monitor import PowerMonitor
+from modules.user_interface import UserInterface
+from modules.user_io_adapter import UserIOAdapter
+
+
+class ADCSystem:
+    """Composition root: wires the defined modules together."""
+
+    def __init__(self, state_path="adc_state.json"):
+        self.store = LocalDataStore(state_path)
+        self.communication = CommunicationManager(self.store)
+        self.logger = EventLogger(self.store, self.communication)
+        self.modes = FaultAndOperationalModeManager(self.logger)
+        self.power = PowerMonitor()
+        self.auth = AuthenticationAndAccessControl(self.store, self.logger)
+        self.inventory = InventoryManager(self.store, self.communication)
+        self.drawer = MedicationDrawerAdapter(open_time=15)
+        self.dispensing = DispensingController(
+            self.store, self.auth, self.inventory, self.drawer,
+            self.logger, self.modes, self.power,
+        )
+        self.hardware_io = UserIOAdapter()
+        self.ui = UserInterface(self.hardware_io)
+
+    def set_connection(self, connected):
+        self.communication.setConnection(connected)
+        result = self.modes.setConnection(connected)
+        self.logger.recordEvent("Monitoring connection restored" if connected else "Monitoring connection lost")
+        return result
+
+    def set_power(self, direct_power):
+        self.power.setDirectPower(direct_power)
+        self.logger.recordEvent("Direct power restored" if direct_power else "Switched to battery")
+        return self.power.getPowerStatus()
+
+    def advance_time(self, seconds):
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("Time must be finite and nonnegative")
+        self.power.advanceTime(seconds)
+        result = self.dispensing.advanceTime(seconds)
+        return result
+
+    def end_session(self):
+        if self.auth.active_session is None:
+            raise ValueError("No authenticated session is active")
+        if self.dispensing.pending is not None:
+            raise ValueError("Close the current drawer before ending this session")
+        self.inventory.publishInventory()
+        return self.auth.endSession()
+
+    def status(self):
+        return {
+            "mode": self.modes.getMode(),
+            "monitoring_connected": self.communication.getConnectionStatus(),
+            "power": self.power.getPowerStatus(),
+            "drawer": self.drawer.getDrawerStatus(),
+            "session": self.auth.active_session,
+            "queued_messages": len(self.communication.pending),
+            "hms_messages_received": len(self.communication.received_by_hms),
+        }
+
+
+def run_interactive():
+    adc = ADCSystem()
+    adc.ui.displayStatus("Fictional sample items: ITEM-A, ITEM-B. Demo only; no real devices.")
+    adc.ui.displayStatus("Demo credentials: N001 / 1234 or N002 / 4321")
+    while True:
+        try:
+            choice = adc.ui.getUserRequest()
+            if adc.auth.active_session:
+                adc.logger.recordEvent(f"Menu action selected: {choice}", adc.auth.active_session["id"])
+            if choice == "0":
+                adc.ui.displayStatus("Simulation closed.")
+                return
+            elif choice == "1":
+                if adc.modes.getMode() == "REPAIR" or not adc.power.getPowerStatus()["operational"]:
+                    raise ValueError("ADC is not available for authenticated dispensing")
+                identifier = adc.hardware_io.readID()
+                pin = adc.hardware_io.readPIN()
+                session = adc.auth.authenticate(identifier, pin)
+                adc.ui.displayStatus("Authenticated" if session else "Authentication rejected")
+            elif choice == "2":
+                item = adc.ui.prompt("Item (ITEM-A or ITEM-B): ").upper()
+                count = int(adc.ui.prompt("Quantity requested: "))
+                session = adc.auth.active_session
+                success, detail = adc.dispensing.dispense(item, count, session["id"] if session else None)
+                adc.ui.displayStatus(("APPROVED: " if success else "REJECTED: ") + detail)
+            elif choice == "3":
+                count = int(adc.ui.prompt("Simulated total quantity removed from this opening: "))
+                adc.dispensing.recordRemoval(count)
+                adc.ui.displayStatus(f"Recorded {count} unit(s) removed (inventory updates on close)")
+            elif choice == "4":
+                remaining = adc.dispensing.closeDrawer()
+                adc.ui.displayStatus(f"Drawer closed; new recorded inventory: {remaining}")
+            elif choice == "5":
+                seconds = float(adc.ui.prompt("Simulated seconds to advance: "))
+                result = adc.advance_time(seconds)
+                adc.ui.displayStatus("Timer advanced. Drawer automatically closed." if result is not None
+                                     else "Timer advanced. Drawer unchanged.")
+            elif choice == "6":
+                adc.end_session()
+                adc.ui.displayStatus("Session ended; inventory update sent or queued")
+            elif choice == "7":
+                adc.ui.displayStatus(json.dumps(adc.inventory.getInventory(), indent=2))
+            elif choice == "8":
+                adc.ui.displayStatus(json.dumps(adc.logger.getEvents(30)[-20:], indent=2))
+            elif choice == "9":
+                connected = not adc.communication.getConnectionStatus()
+                adc.set_connection(connected)
+                adc.ui.displayStatus(f"Monitoring connected: {connected}; ADC mode: {adc.modes.getMode()}")
+            elif choice == "10":
+                adc.modes.reportFault("Simulated drawer lock hardware fault", maintenance_required=True)
+                adc.ui.displayStatus("Fault logged. ADC is in REPAIR mode")
+            elif choice == "11":
+                adc.ui.displayStatus("Maintenance permitted" if adc.modes.maintenancePermitted()
+                                     else "Maintenance denied: not in Repair Mode")
+            elif choice == "12":
+                mode = adc.modes.completeRepair()
+                adc.ui.displayStatus(f"Repair completed. ADC mode: {mode}")
+            elif choice == "13":
+                status = adc.set_power(not adc.power.direct_power)
+                adc.ui.displayStatus(json.dumps(status, indent=2))
+            elif choice == "14":
+                adc.ui.displayStatus(json.dumps(adc.status(), indent=2))
+            elif choice == "15":
+                sample = ["N001", "N002"]
+                adc.communication.receiveAuthorizedIDs(sample)
+                adc.logger.recordEvent("Authorized employee ID list received")
+                adc.ui.displayStatus("Received example authorized ID list from mock HMS")
+            else:
+                adc.ui.displayStatus("Unknown menu choice")
+        except (ValueError, ConnectionError, RuntimeError) as exc:
+            adc.ui.displayStatus(f"Operation not completed: {exc}")
+        except (EOFError, KeyboardInterrupt):
+            adc.ui.displayStatus("\nSimulation closed.")
+            return
+
+
+def run_demo():
+    """Quick repeatable scenario without changing the user's saved inventory."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        adc = ADCSystem(Path(temp_dir) / "demo_state.json")
+        print("=== AUTOMATED ADC DEMO (FAKE ITEMS / NO PHYSICAL HARDWARE) ===")
+        session = adc.auth.authenticate("N001", "1234")
+        print("1. Valid ID + PIN ->", "authenticated" if session else "rejected")
+        accepted, detail = adc.dispensing.dispense("ITEM-A", 1, session)
+        print("2. Dispensing request ->", accepted, detail)
+        adc.dispensing.recordRemoval(1)
+        adc.dispensing.closeDrawer()
+        adc.end_session()
+        print("3. Inventory ITEM-A ->", adc.inventory.getQuantity("ITEM-A"))
+        print("4. Event log entries ->", len(adc.logger.getEvents(30)))
+        adc.set_connection(False)
+        print("5. Simulated connection loss ->", adc.modes.getMode())
+        adc.set_connection(True)
+        print("6. Simulated reconnect ->", adc.modes.getMode())
+        adc.modes.reportFault("Simulated hardware fault")
+        print("7. Fault ->", adc.modes.getMode(), "maintenance:", adc.modes.maintenancePermitted())
+        adc.modes.completeRepair()
+        adc.set_power(False)
+        print("8. Direct power lost ->", adc.power.getPowerStatus()["source"])
+        print("9. Simulation complete. No real medication or hospital system used.")
+
+
+if __name__ == "__main__":
+    if "--demo" in sys.argv:
+        run_demo()
+    else:
+        run_interactive()
