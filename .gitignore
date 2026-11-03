@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 adc_state.json
 adc_state.json.tmp
+
+# Local review summaries and assistant outputs
+TESTING_SUMMARY.md
+.codex/
+.chatgpt/
+chatgpt_outputs/
+codex_outputs/
