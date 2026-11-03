@@ -21,5 +21,5 @@ Requires Python with Tkinter. Each launch starts with fresh inventory and logs.
 - Use **Simulation / Testing Controls** to test connection loss, faults, repair, and battery power.
 - Drawer panels show inventory and limits. Low-stock warnings and monitoring messages update automatically.
 
-- Works Cited:
+Works Cited:
 - OpenAI. (2026). ChatGPT [Large language model]. https://chatgpt.com/
