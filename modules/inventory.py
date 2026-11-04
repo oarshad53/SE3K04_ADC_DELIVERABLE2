@@ -2,20 +2,48 @@
 
 
 class InventoryManager:
+    """Owns quantity updates, item-policy lookup, and low-stock notification rules.
+
+    Callers work with quantities and policy snapshots without knowing how those
+    values map to persistence records.
+    """
+
     def __init__(self, store, communication):
-        self.store = store
-        self.communication = communication
+        self._store = store
+        self._communication = communication
+
+    def getItemPolicy(self, medication):
+        """Return a detached policy mapping with maximum and low_threshold when configured.
+
+        Missing settings are omitted; explicitly stored None values remain None.
+        """
+        # callers know policy names, not persistence record names or layout.
+        policy = {}
+        for field, record in (("maximum", "max_dose"), ("low_threshold", "low_threshold")):
+            values = self._store.getRecord(record)
+            if medication in values:
+                policy[field] = values[medication]
+        return policy
 
     def getQuantity(self, medication):
-        quantity = self.store.getRecord("inventory", medication)
+        """Return recorded quantity for medication; raise ValueError for unknown item."""
+        quantity = self._store.getRecord("inventory", medication)
         if quantity is None:
             raise ValueError("Unknown medication/item")
         return quantity
 
     def getInventory(self):
-        return self.store.getRecord("inventory")
+        """Return a detached item-to-quantity mapping."""
+        return self._store.getRecord("inventory")
 
+    # The controller supplies the removal total; this module owns the stock update
+    # and threshold comparison. Changing the equality boundary affects when alerts
+    # are emitted, including alerts queued while the monitoring connection is offline.
     def updateQuantity(self, medication, removed):
+        """Subtract a nonnegative integer removal; persist and return remaining quantity.
+
+        Raise ValueError for invalid removal/item or insufficient stock. Send/queue
+        a low-stock notification only when crossing strictly below the threshold."""
         if isinstance(removed, bool) or not isinstance(removed, int) or removed < 0:
             raise ValueError("Removed quantity must be a nonnegative integer")
         inventory = self.getInventory()
@@ -26,11 +54,12 @@ class InventoryManager:
             raise ValueError("Cannot remove more than the recorded inventory")
         after = before - removed
         inventory[medication] = after
-        self.store.saveRecord("inventory", inventory)
-        threshold = self.store.getRecord("low_threshold", medication)
+        self._store.saveRecord("inventory", inventory)
+        threshold = self._store.getRecord("low_threshold", medication)
         if threshold is not None and before >= threshold and after < threshold:
-            self.communication.sendLowInventory(medication, after)
+            self._communication.sendLowInventory(medication, after)
         return after
 
     def publishInventory(self):
-        return self.communication.sendInventory(self.getInventory())
+        """Send/queue the current inventory snapshot; return delivery-status text."""
+        return self._communication.sendInventory(self.getInventory())

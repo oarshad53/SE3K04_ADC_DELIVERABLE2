@@ -3,92 +3,123 @@ from modules.drawer_adapter import HardwareFault
 
 
 class DispensingController:
-    def __init__(self, store, auth, inventory, drawer, logger, modes, power):
-        self.store = store
-        self.auth = auth
-        self.inventory = inventory
-        self.drawer = drawer
-        self.logger = logger
-        self.modes = modes
-        self.power = power
-        self.pending = None
+    """Owns approval rules and the pending dispensing transaction.
 
+    Opening grants access; successful closure commits the removal through
+    InventoryManager. The controller does not own inventory storage.
+    """
+
+    def __init__(self, auth, inventory, drawer, logger, modes, power):
+        self._auth = auth
+        self._inventory = inventory
+        self._drawer = drawer
+        self._logger = logger
+        self._modes = modes
+        self._power = power
+        self._pending = None
+
+    def hasPendingRequest(self):
+        """Return whether drawer closure still needs to complete a request."""
+        return self._pending is not None
+
+    # Approval rules belong here; stock accounting and warning thresholds belong
+    # to InventoryManager. Keeping validation separate from actuation lets rejected
+    # requests leave drawer and inventory state untouched.
     def validateRequest(self, medication, dose, sessionId):
-        if not self.auth.isAuthenticated(sessionId):
+        """Return (allowed: bool, reason: str) without changing state.
+
+        Check authentication, repair/power, exclusive access, item, dose and stock."""
+        if not self._auth.isAuthenticated(sessionId):
             return False, "User is not authenticated"
-        if self.modes.getMode() == "REPAIR":
+        if self._modes.getMode() == "REPAIR":
             return False, "ADC is in Repair Mode"
-        if not self.power.getPowerStatus()["operational"]:
+        if not self._power.getPowerStatus()["operational"]:
             return False, "No power is available"
-        if self.pending is not None or self.drawer.getDrawerStatus()["accessible_item"] is not None:
+        if self._pending is not None or self._drawer.getDrawerStatus()["accessible_item"] is not None:
             return False, "Another drawer is already accessible"
-        maximum = self.store.getRecord("max_dose", medication)
+        maximum = self._inventory.getItemPolicy(medication).get("maximum")
         if maximum is None:
             return False, "Unknown medication/item"
         if isinstance(dose, bool) or not isinstance(dose, int) or dose <= 0:
             return False, "Requested quantity must be a positive integer"
         if dose > maximum:
             return False, "Requested quantity exceeds the allowed maximum"
-        if dose > self.inventory.getQuantity(medication):
+        if dose > self._inventory.getQuantity(medication):
             return False, "Insufficient recorded inventory"
         return True, "Accepted"
 
     def dispense(self, medication, dose, sessionId):
+        """Return (accepted, detail); approved requests unlock and illuminate a drawer.
+
+        Log rejection/success. HardwareFault enters REPAIR and returns False.
+        Preserve a pending request if an actuator fails after unlocking."""
         allowed, reason = self.validateRequest(medication, dose, sessionId)
         if not allowed:
-            self.logger.recordEvent(f"Dispensing request rejected: {reason}", sessionId)
+            self._logger.recordEvent(f"Dispensing request rejected: {reason}", sessionId)
             return False, reason
         try:
-            self.drawer.unlockDrawer(medication)
+            self._drawer.unlockDrawer(medication)
             # Keep the request if a later actuator fails after access was granted.
-            self.pending = {"item": medication, "requested": dose, "removed": 0, "session_id": sessionId}
-            self.drawer.setLED(medication, True)
+            self._pending = {"item": medication, "requested": dose, "removed": 0, "session_id": sessionId}
+            self._drawer.setLED(medication, True)
         except HardwareFault as exc:
-            self.modes.reportFault(str(exc))
+            self._modes.reportFault(str(exc))
             return False, str(exc)
-        self.logger.recordEvent(f"Opened drawer for {medication} (request {dose})", sessionId)
+        self._logger.recordEvent(f"Opened drawer for {medication} (request {dose})", sessionId)
         return True, "Approved drawer unlocked and illuminated"
 
     def recordRemoval(self, count):
-        """Set the total removed for this opening (not an incremental count)."""
-        if self.pending is None:
+        """Set and return total removed for this opening, not an incremental count.
+
+        Log the change; inventory updates on closure. Raise ValueError if no
+        request is pending or count is not an integer within 0..approved quantity.
+        """
+        if self._pending is None:
             raise ValueError("No drawer is open")
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError("Removed quantity must be a nonnegative integer")
-        if count > self.pending["requested"]:
+        if count > self._pending["requested"]:
             raise ValueError("Removed quantity cannot exceed the approved request")
-        self.pending["removed"] = count
-        self.logger.recordEvent(
-            f"Recorded removal total for {self.pending['item']}: {count}", self.pending["session_id"]
+        self._pending["removed"] = count
+        self._logger.recordEvent(
+            f"Recorded removal total for {self._pending['item']}: {count}", self._pending["session_id"]
         )
         return count
 
     def _finish_close(self, item):
-        if self.pending is None or self.pending["item"] != item:
+        if self._pending is None or self._pending["item"] != item:
             raise RuntimeError("Closed drawer has no matching request")
-        result = self.inventory.updateQuantity(item, self.pending["removed"])
-        self.logger.recordEvent(
-            f"Closed drawer {item}; removed {self.pending['removed']}; remaining {result}",
-            self.pending["session_id"],
+        # cross-module call through an interface; no inventory dictionary mutation here.
+        result = self._inventory.updateQuantity(item, self._pending["removed"])
+        self._logger.recordEvent(
+            f"Closed drawer {item}; removed {self._pending['removed']}; remaining {result}",
+            self._pending["session_id"],
         )
-        self.pending = None
+        self._pending = None
         return result
 
     def closeDrawer(self):
+        """Close the drawer and commit removal; return remaining item quantity.
+
+        No open drawer raises ValueError; hardware failure enters REPAIR and
+        raises RuntimeError. Inventory remains unchanged until successful closure."""
         try:
-            closed = self.drawer.closeDrawer()
+            closed = self._drawer.closeDrawer()
         except HardwareFault as exc:
-            self.modes.reportFault(str(exc))
+            self._modes.reportFault(str(exc))
             raise RuntimeError(f"Drawer closure failed: {exc}") from exc
         if closed is None:
             raise ValueError("No drawer is open")
         return self._finish_close(closed)
 
     def advanceTime(self, seconds):
+        """Advance drawer time; return remaining quantity on closure, otherwise None.
+
+        Invalid time raises ValueError; hardware closure failure raises RuntimeError."""
         try:
-            closed = self.drawer.advanceTime(seconds)
+            closed = self._drawer.advanceTime(seconds)
         except HardwareFault as exc:
-            self.modes.reportFault(str(exc))
+            self._modes.reportFault(str(exc))
             raise RuntimeError(f"Timed drawer closure failed: {exc}") from exc
         if closed is not None:
             return self._finish_close(closed)

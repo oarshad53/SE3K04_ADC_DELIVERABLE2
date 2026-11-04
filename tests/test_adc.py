@@ -43,27 +43,27 @@ class TestADC(unittest.TestCase):
         self.assertFalse(self.adc.dispensing.dispense("ITEM-A", 3, session)[0])
         self.assertTrue(self.adc.dispensing.dispense("ITEM-A", 1, session)[0])
         self.assertFalse(self.adc.dispensing.dispense("ITEM-B", 1, session)[0])
-        self.assertEqual(self.adc.drawer.open_item, "ITEM-A")
+        self.assertEqual(self.adc.drawer.getDrawerStatus()["accessible_item"], "ITEM-A")
 
     def test_timer_closes_drawer_and_does_not_change_inventory_if_none_removed(self):
         session = self.login()
         self.assertTrue(self.adc.dispensing.dispense("ITEM-A", 1, session)[0])
         self.adc.advance_time(14)
-        self.assertEqual(self.adc.drawer.open_item, "ITEM-A")
+        self.assertEqual(self.adc.drawer.getDrawerStatus()["accessible_item"], "ITEM-A")
         self.adc.advance_time(1)
-        self.assertIsNone(self.adc.drawer.open_item)
+        self.assertIsNone(self.adc.drawer.getDrawerStatus()["accessible_item"])
         self.assertEqual(self.adc.inventory.getQuantity("ITEM-A"), 12)
 
     def test_monitoring_offline_and_recovery(self):
         self.adc.set_connection(False)
         self.assertEqual(self.adc.modes.getMode(), "OFFLINE")
         self.adc.logger.recordEvent("An offline event")
-        self.assertGreater(len(self.adc.communication.pending), 0)
+        self.assertGreater(len(self.adc.communication.getMessages()["queued"]), 0)
         self.assertEqual(self.adc.auth.authenticate("N001", "1234") is not None, True)
         self.adc.set_connection(True)
         self.assertEqual(self.adc.modes.getMode(), "NORMAL")
-        self.assertEqual(len(self.adc.communication.pending), 0)
-        self.assertTrue(self.adc.communication.received_by_hms)
+        self.assertEqual(len(self.adc.communication.getMessages()["queued"]), 0)
+        self.assertTrue(self.adc.communication.getMessages()["sent"])
 
     def test_fault_and_repair_guard(self):
         self.assertFalse(self.adc.modes.maintenancePermitted())

@@ -7,53 +7,78 @@ class HardwareFault(Exception):
 
 
 class MedicationDrawerAdapter:
+    """Isolates simulated actuators, LED state, and elapsed-time accounting.
+
+    Time advances explicitly. Hardware implementations can preserve the drawer
+    operations without exposing their actuator or timer representation.
+    """
+
     def __init__(self, open_time=15):
         if not (0 < open_time <= 15):
             raise ValueError("Configured drawer open time must be 1–15 seconds")
-        self.open_time = open_time
-        self.open_item = None
-        self.led_item = None
-        self.elapsed = 0.0
-        self.fail_next_unlock = False
+        self._open_time = open_time
+        self._open_item = None
+        self._led_item = None
+        self._elapsed = 0.0
+        self._fail_next_unlock = False
+
+    def injectUnlockFault(self):
+        """Arm one simulated HardwareFault on the next unlock attempt; return None."""
+        self._fail_next_unlock = True
 
     def unlockDrawer(self, item):
-        if self.fail_next_unlock:
-            self.fail_next_unlock = False
+        """Unlock item and reset timer; return True.
+
+        Raise HardwareFault for an armed fault or ValueError if another drawer is open."""
+        if self._fail_next_unlock:
+            self._fail_next_unlock = False
             raise HardwareFault("Drawer lock actuator did not respond")
-        if self.open_item is not None:
+        if self._open_item is not None:
             raise ValueError("Another drawer is already accessible")
-        self.open_item = item
-        self.elapsed = 0.0
+        self._open_item = item
+        self._elapsed = 0.0
         return True
 
     def setLED(self, item, state):
-        self.led_item = item if state else None
+        """Set the illuminated item when state is true, otherwise clear it; return None."""
+        self._led_item = item if state else None
 
     def closeDrawer(self, item=None):
-        if self.open_item is None:
+        """Secure the open drawer and clear LED/timer; return item, or None if closed.
+
+        A supplied item that differs from the open drawer raises ValueError."""
+        if self._open_item is None:
             return None
-        if item is not None and item != self.open_item:
+        if item is not None and item != self._open_item:
             raise ValueError("Incorrect drawer selected")
-        closed = self.open_item
+        closed = self._open_item
         self.setLED(closed, False)
-        self.open_item = None
-        self.elapsed = 0.0
+        self._open_item = None
+        self._elapsed = 0.0
         return closed
 
+    # The timeout is supplied by ADCSystem; changing it within the supported range
+    # does not change the drawer interface. Early closure clears the open item, so
+    # further time advances cannot complete the same removal twice.
     def advanceTime(self, seconds):
+        """Advance finite nonnegative seconds; close at the limit and return item or None.
+
+        Invalid time raises ValueError. This is simulated time, not a background timer."""
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("Time must be finite and nonnegative")
-        if self.open_item is None:
+        if self._open_item is None:
             return None
-        self.elapsed += seconds
-        if self.elapsed >= self.open_time:
+        self._elapsed += seconds
+        if self._elapsed >= self._open_time:
             return self.closeDrawer()
         return None
 
     def getDrawerStatus(self):
+        """Return a detached view: accessible_item, led_on_item, elapsed_seconds,
+        configured_open_time. Item values are None when closed/unlit."""
         return {
-            "accessible_item": self.open_item,
-            "led_on_item": self.led_item,
-            "elapsed_seconds": self.elapsed,
-            "configured_open_time": self.open_time,
+            "accessible_item": self._open_item,
+            "led_on_item": self._led_item,
+            "elapsed_seconds": self._elapsed,
+            "configured_open_time": self._open_time,
         }

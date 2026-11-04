@@ -22,7 +22,11 @@ from modules.user_io_adapter import UserIOAdapter
 
 
 class ADCSystem:
-    """Composition root: wires the defined modules together."""
+    """Composition root: wires modules and coordinates system-wide actions.
+
+    Module objects are public collaborators; their state is private. System-wide
+    actions coordinate their interfaces without taking ownership of module state.
+    """
 
     def __init__(self, state_path="adc_state.json"):
         self.store = LocalDataStore(state_path)
@@ -32,26 +36,32 @@ class ADCSystem:
         self.power = PowerMonitor()
         self.auth = AuthenticationAndAccessControl(self.store, self.logger)
         self.inventory = InventoryManager(self.store, self.communication)
+        # The open duration is configuration; the drawer adapter owns timing
+        # and closure behavior independently of the selected duration.
         self.drawer = MedicationDrawerAdapter(open_time=15)
         self.dispensing = DispensingController(
-            self.store, self.auth, self.inventory, self.drawer,
+            self.auth, self.inventory, self.drawer,
             self.logger, self.modes, self.power,
         )
         self.hardware_io = UserIOAdapter()
         self.ui = UserInterface(self.hardware_io)
 
     def set_connection(self, connected):
+        """Set mock transport and mode connectivity, log transition; return mode."""
+        # Transport recovery and operational-mode policy have separate owners.
         self.communication.setConnection(connected)
         result = self.modes.setConnection(connected)
         self.logger.recordEvent("Monitoring connection restored" if connected else "Monitoring connection lost")
         return result
 
     def set_power(self, direct_power):
+        """Set power source, log transition; return detached power status."""
         self.power.setDirectPower(direct_power)
         self.logger.recordEvent("Direct power restored" if direct_power else "Switched to battery")
         return self.power.getPowerStatus()
 
     def advance_time(self, seconds):
+        """Advance finite nonnegative simulated time; return closure quantity or None. Invalid time raises ValueError."""
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("Time must be finite and nonnegative")
         self.power.advanceTime(seconds)
@@ -59,22 +69,23 @@ class ADCSystem:
         return result
 
     def end_session(self):
-        if self.auth.active_session is None:
+        """Publish inventory and end session; return session ID. Raise ValueError if absent or a drawer request remains pending."""
+        if self.auth.getSession() is None:
             raise ValueError("No authenticated session is active")
-        if self.dispensing.pending is not None:
+        if self.dispensing.hasPendingRequest():
             raise ValueError("Close the current drawer before ending this session")
         self.inventory.publishInventory()
         return self.auth.endSession()
 
     def status(self):
+        """Return detached mode, connection, power, drawer, session and delivery-count views."""
         return {
             "mode": self.modes.getMode(),
             "monitoring_connected": self.communication.getConnectionStatus(),
             "power": self.power.getPowerStatus(),
             "drawer": self.drawer.getDrawerStatus(),
-            "session": self.auth.active_session,
-            "queued_messages": len(self.communication.pending),
-            "hms_messages_received": len(self.communication.received_by_hms),
+            "session": self.auth.getSession(),
+            **self.communication.getDeliveryStatus(),
         }
 
 
@@ -85,8 +96,8 @@ def run_interactive():
     while True:
         try:
             choice = adc.ui.getUserRequest()
-            if adc.auth.active_session:
-                adc.logger.recordEvent(f"Menu action selected: {choice}", adc.auth.active_session["id"])
+            if adc.auth.getSession():
+                adc.logger.recordEvent(f"Menu action selected: {choice}", adc.auth.getSession()["id"])
             if choice == "0":
                 adc.ui.displayStatus("Simulation closed.")
                 return
@@ -100,7 +111,7 @@ def run_interactive():
             elif choice == "2":
                 item = adc.ui.prompt("Item (ITEM-A or ITEM-B): ").upper()
                 count = int(adc.ui.prompt("Quantity requested: "))
-                session = adc.auth.active_session
+                session = adc.auth.getSession()
                 success, detail = adc.dispensing.dispense(item, count, session["id"] if session else None)
                 adc.ui.displayStatus(("APPROVED: " if success else "REJECTED: ") + detail)
             elif choice == "3":
@@ -136,7 +147,7 @@ def run_interactive():
                 mode = adc.modes.completeRepair()
                 adc.ui.displayStatus(f"Repair completed. ADC mode: {mode}")
             elif choice == "13":
-                status = adc.set_power(not adc.power.direct_power)
+                status = adc.set_power(adc.power.getPowerStatus()["source"] != "DIRECT")
                 adc.ui.displayStatus(json.dumps(status, indent=2))
             elif choice == "14":
                 adc.ui.displayStatus(json.dumps(adc.status(), indent=2))

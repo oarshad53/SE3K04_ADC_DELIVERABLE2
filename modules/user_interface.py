@@ -2,6 +2,12 @@
 
 
 class UserInterface:
+    """Owns terminal menu wording and request presentation.
+
+    Device access goes through UserIOAdapter; dispensing and inventory rules
+    remain in their domain modules.
+    """
+
     MENU = """
 === ADC CLASSROOM SIMULATOR ===
  1. Log in (ID + PIN)
@@ -23,14 +29,20 @@ class UserInterface:
 """
 
     def __init__(self, adapter):
-        self.adapter = adapter
+        self._adapter = adapter
 
+    # Menu wording stays here; main.run_interactive dispatches the chosen command.
+    # Adding a command therefore affects both places, while changing the terminal
+    # device is handled by UserIOAdapter.
     def getUserRequest(self):
-        self.adapter.writeDisplay(self.MENU)
-        return input("Select an option: ").strip()
+        """Display the menu and return a stripped choice string through the I/O adapter."""
+        self._adapter.writeDisplay(self.MENU)
+        return self._adapter.readText("Select an option: ")
 
     def prompt(self, label):
-        return input(label).strip()
+        """Read stripped text through the adapter using the supplied label."""
+        return self._adapter.readText(label)
 
     def displayStatus(self, message):
-        self.adapter.writeDisplay(message)
+        """Write message through the adapter; return None."""
+        self._adapter.writeDisplay(message)

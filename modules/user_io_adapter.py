@@ -4,10 +4,27 @@ import os
 
 
 class UserIOAdapter:
-    def readID(self):
-        return input("Employee ID: ").strip()
+    """Isolates terminal input/output and platform-specific PIN masking.
 
+    The presentation layer uses text operations without depending on how the
+    terminal reads, masks, or displays individual characters.
+    """
+
+    def readText(self, prompt):
+        """Display prompt and return stripped terminal input; EOF/interrupt propagate."""
+        return input(prompt).strip()
+
+    def readID(self):
+        """Return stripped employee-ID input."""
+        return self.readText("Employee ID: ")
+
+    # Terminal-specific masking, backspace, and cancellation stay behind readPIN.
+    # A replacement input device must preserve its returned string and interruption
+    # behavior so authentication and the application loop can remain unchanged.
     def readPIN(self):
+        """Return entered PIN; mask input on Windows, hide it on other platforms.
+
+        KeyboardInterrupt/EOFError propagate so the application can close cleanly."""
         if os.name != "nt":
             # Cross-platform fallback hides the characters rather than echoing stars.
             return getpass("4-digit PIN (hidden): ")
@@ -34,4 +51,5 @@ class UserIOAdapter:
                 print("*", end="", flush=True)
 
     def writeDisplay(self, message):
+        """Print message followed by a newline; return None."""
         print(message)

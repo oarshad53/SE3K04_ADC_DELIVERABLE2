@@ -59,7 +59,7 @@ class ExtendedADC(unittest.TestCase):
         self.adc.advance_time(.1)
         self.assertEqual(self.adc.inventory.getQuantity('ITEM-A'), 10)
         self.assertIsNone(self.adc.drawer.getDrawerStatus()['led_on_item'])
-        session = self.adc.auth.active_session['id']
+        session = self.adc.auth.getSession()['id']
         self.adc.dispensing.dispense('ITEM-A', 1, session)
         self.adc.dispensing.closeDrawer()
         self.adc.advance_time(15)
@@ -98,7 +98,7 @@ class ExtendedADC(unittest.TestCase):
 
     def test_unlock_fault_is_logged_and_blocks_dispensing(self):
         session = self.adc.auth.authenticate('N001', '1234')
-        self.adc.drawer.fail_next_unlock = True
+        self.adc.drawer.injectUnlockFault()
         self.assertFalse(self.adc.dispensing.dispense('ITEM-A', 1, session)[0])
         self.assertEqual(self.adc.modes.getMode(), 'REPAIR')
         self.assertIsNone(self.adc.drawer.getDrawerStatus()['accessible_item'])
@@ -111,7 +111,7 @@ class ExtendedADC(unittest.TestCase):
                 self.adc.dispensing.closeDrawer()
         self.assertEqual(self.adc.modes.getMode(), 'REPAIR')
         self.assertEqual(self.adc.drawer.getDrawerStatus()['accessible_item'], 'ITEM-A')
-        self.assertIsNotNone(self.adc.dispensing.pending)
+        self.assertTrue(self.adc.dispensing.hasPendingRequest())
 
     def test_timed_close_fault_is_logged_and_enters_repair(self):
         self.open_drawer()
@@ -125,7 +125,7 @@ class ExtendedADC(unittest.TestCase):
         with patch.object(self.adc.drawer, 'setLED', side_effect=HardwareFault('LED failed')):
             self.assertFalse(self.adc.dispensing.dispense('ITEM-A', 1, session)[0])
         self.adc.dispensing.closeDrawer()
-        self.assertIsNone(self.adc.dispensing.pending)
+        self.assertFalse(self.adc.dispensing.hasPendingRequest())
         self.assertEqual(self.adc.inventory.getQuantity('ITEM-A'), 12)
 
     def test_repair_offline_precedence_and_power_exhaustion(self):
@@ -150,21 +150,21 @@ class ExtendedADC(unittest.TestCase):
         self.assertTrue(self.adc.power.getPowerStatus()['operational'])
 
     def test_no_inventory_message_for_nonexistent_session(self):
-        before = len(self.adc.communication.received_by_hms)
+        before = len(self.adc.communication.getMessages()["sent"])
         with self.assertRaises(ValueError):
             self.adc.end_session()
-        self.assertEqual(len(self.adc.communication.received_by_hms), before)
+        self.assertEqual(len(self.adc.communication.getMessages()["sent"]), before)
 
     def test_low_threshold_and_offline_delivery(self):
         self.adc.set_connection(False)
         self.adc.inventory.updateQuantity('ITEM-A', 9)
-        self.assertFalse(any(m['type'] == 'low_inventory' for m in self.adc.communication.pending))
+        self.assertFalse(any(m['type'] == 'low_inventory' for m in self.adc.communication.getMessages()["queued"]))
         self.adc.inventory.updateQuantity('ITEM-A', 1)
-        self.assertEqual(sum(m['type'] == 'low_inventory' for m in self.adc.communication.pending), 1)
+        self.assertEqual(sum(m['type'] == 'low_inventory' for m in self.adc.communication.getMessages()["queued"]), 1)
         self.adc.inventory.publishInventory()
         self.adc.set_connection(True)
-        self.assertEqual(self.adc.communication.pending, [])
-        self.assertTrue(any(m['type'] == 'inventory_update' for m in self.adc.communication.received_by_hms))
+        self.assertEqual(self.adc.communication.getMessages()["queued"], [])
+        self.assertTrue(any(m['type'] == 'inventory_update' for m in self.adc.communication.getMessages()["sent"]))
 
     def test_persistence_across_actual_process_restart_and_old_logs(self):
         session = self.open_drawer()
@@ -176,7 +176,7 @@ class ExtendedADC(unittest.TestCase):
                                             'session_id': session, 'event': 'old retained event'})
         code = ('import json,sys; from main import ADCSystem; a=ADCSystem(sys.argv[1]); '
                 'print(json.dumps([a.inventory.getQuantity("ITEM-A"),a.logger.getEvents(32),'
-                'a.store.getRecord("authorized_ids"),a.auth.active_session]))')
+                'a.store.getRecord("authorized_ids"),a.auth.getSession()]))')
         proc = subprocess.run([sys.executable, '-c', code, str(self.path)], capture_output=True, text=True, check=True)
         quantity, events, ids, active = json.loads(proc.stdout)
         self.assertEqual(quantity, 10)

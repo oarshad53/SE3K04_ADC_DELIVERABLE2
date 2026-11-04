@@ -2,44 +2,64 @@
 
 
 class FaultAndOperationalModeManager:
+    """Owns operational transitions and repair precedence over connectivity.
+
+    Fault recovery and connection recovery are separate transitions; neither
+    the transport nor the UI decides when a repair-required fault is cleared.
+    """
+
     MODES = ("NORMAL", "OFFLINE", "REPAIR")
 
     def __init__(self, logger):
-        self.logger = logger
-        self.connected = True
-        self.repair_required = False
-        self.mode = "NORMAL"
+        self._logger = logger
+        self._connected = True
+        self._repair_required = False
+        self._mode = "NORMAL"
 
     def getMode(self):
-        return self.mode
+        """Return NORMAL, OFFLINE, or REPAIR."""
+        return self._mode
 
     def setMode(self, mode):
+        """Set an explicit valid mode and return it.
+
+        Raise ValueError for an unknown mode or leaving an uncleared repair fault.
+        Normal connection transitions should use ADCSystem.set_connection."""
         if mode not in self.MODES:
             raise ValueError("Unknown ADC mode")
-        if self.repair_required and mode != "REPAIR":
+        if self._repair_required and mode != "REPAIR":
             raise ValueError("Cannot exit Repair Mode until the fault is cleared")
-        self.mode = mode
+        self._mode = mode
         return mode
 
     def setConnection(self, connected):
-        self.connected = bool(connected)
-        self.mode = "REPAIR" if self.repair_required else ("NORMAL" if connected else "OFFLINE")
-        return self.mode
+        """Update connectivity; return REPAIR if faulted, otherwise NORMAL/OFFLINE."""
+        self._connected = bool(connected)
+        self._mode = "REPAIR" if self._repair_required else ("NORMAL" if connected else "OFFLINE")
+        return self._mode
 
+    # A repair-required fault takes precedence over connectivity. Reconnecting
+    # cannot clear it; completing repair returns to OFFLINE if the link is still down.
+    # Adding a mode also affects callers that interpret mode names, including the GUI.
     def reportFault(self, fault, maintenance_required=True):
-        self.logger.recordEvent(f"Detected fault: {fault}")
+        """Log fault; enter REPAIR if maintenance_required; return resulting mode."""
+        self._logger.recordEvent(f"Detected fault: {fault}")
         if maintenance_required:
-            self.repair_required = True
-            self.mode = "REPAIR"
-        return self.mode
+            self._repair_required = True
+            self._mode = "REPAIR"
+        return self._mode
 
     def maintenancePermitted(self):
-        return self.mode == "REPAIR"
+        """Return True only in REPAIR mode."""
+        return self._mode == "REPAIR"
 
     def completeRepair(self):
+        """Clear repair state, log completion, return NORMAL/OFFLINE by connectivity.
+
+        Raise ValueError unless maintenance is currently permitted."""
         if not self.maintenancePermitted():
             raise ValueError("Maintenance is only permitted in Repair Mode")
-        self.repair_required = False
-        self.mode = "NORMAL" if self.connected else "OFFLINE"
-        self.logger.recordEvent("Repair completed")
-        return self.mode
+        self._repair_required = False
+        self._mode = "NORMAL" if self._connected else "OFFLINE"
+        self._logger.recordEvent("Repair completed")
+        return self._mode

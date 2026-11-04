@@ -68,6 +68,7 @@ class GUIActions:
         return 'Monitoring connection restored.' if connected else 'Monitoring connection lost.'
 
     def inject_fault(self):
+        # This injects a fault report; the mode manager blocks subsequent dispensing.
         self.system.modes.reportFault('Simulated drawer lock hardware fault', maintenance_required=True)
         return 'Fault logged. Repair Mode is active.'
 
@@ -90,10 +91,11 @@ class GUIActions:
                 self.system.logger.getEvents(30)[-200:])
 
     def monitoring_messages(self):
-        """Read the mock transport's current delivery lists without changing them."""
+        """Format detached delivery snapshots for the existing monitoring panel."""
         rows = []
-        for status, messages in (('SENT', self.system.communication.received_by_hms),
-                                 ('QUEUED (offline)', self.system.communication.pending)):
+        delivery = self.system.communication.getMessages()
+        for status, messages in (('SENT', delivery['sent']),
+                                 ('QUEUED (offline)', delivery['queued'])):
             for message in messages[-100:]:
                 kind, payload = message['type'], message['payload']
                 if kind == 'low_inventory':
@@ -255,6 +257,7 @@ class ADCGUI:
         return success
 
     def refresh(self):
+        # Display queries return snapshots; widgets do not own cabinet state.
         status, inventory, events = self.actions.snapshot()
         power = status['power']
         session = status['session']
@@ -273,17 +276,16 @@ class ADCGUI:
         }
         label, background, foreground = mode_styles[status['mode']]
         self.mode_indicator.configure(text=label, background=background, foreground=foreground)
-        maximums = self.system.store.getRecord('max_dose')
-        thresholds = self.system.store.getRecord('low_threshold')
         for item, card in self.drawer_cards.items():
             opened = drawer['accessible_item'] == item
             led = drawer['led_on_item'] == item
             remaining = max(0, drawer['configured_open_time'] - drawer['elapsed_seconds'])
             timer = f'Remaining open time: {remaining:g} simulated seconds' if opened else 'Drawer secured'
-            threshold = thresholds.get(item)
+            policy = self.system.inventory.getItemPolicy(item)
+            threshold = policy.get('low_threshold')
             warning = '    |    LOW INVENTORY' if threshold is not None and inventory[item] < threshold else ''
             card.configure(text=f"{item}    |    Inventory: {inventory[item]}{warning}\n"
-                                f"Maximum quantity: {maximums.get(item, 'Not configured')}    |    Low-inventory threshold: {thresholds.get(item, 'Not configured')}\n"
+                                f"Maximum quantity: {policy.get('maximum', 'Not configured')}    |    Low-inventory threshold: {policy.get('low_threshold', 'Not configured')}\n"
                                 f"{'UNLOCKED' if opened else 'LOCKED'}    |    LED: {'ON' if led else 'OFF'}\n{timer}",
                            background='#dcfce7' if opened else '#f1f5f9', foreground='#142b3f')
         self.connection_button.configure(text='Lose Connection' if status['monitoring_connected'] else 'Restore Connection')

@@ -48,7 +48,7 @@ class TestGUIActions(unittest.TestCase):
         self.assertEqual(self.system.inventory.getQuantity('ITEM-B'), 6)
         self.actions.end_session()
         self.assertIsNone(self.system.status()['session'])
-        self.assertTrue(any(m['type'] == 'inventory_update' for m in self.system.communication.received_by_hms))
+        self.assertTrue(any(m['type'] == 'inventory_update' for m in self.system.communication.getMessages()["sent"]))
 
     def test_authentication_dose_and_exclusivity_cannot_be_bypassed(self):
         with self.assertRaisesRegex(ValueError, 'not authenticated'):
