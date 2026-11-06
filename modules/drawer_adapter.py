@@ -6,6 +6,8 @@ class HardwareFault(Exception):
     pass
 
 
+# This module simulates a drawer lock, its light, and its closing timer.
+# It does not operate real hardware.
 class MedicationDrawerAdapter:
     """Isolates simulated actuators, LED state, and elapsed-time accounting.
 
@@ -17,6 +19,8 @@ class MedicationDrawerAdapter:
         if not (0 < open_time <= 15):
             raise ValueError("Configured drawer open time must be 1–15 seconds")
         self._open_time = open_time
+        # The open drawer, light, and elapsed time are kept here.
+        # getDrawerStatus() returns their values in a new dictionary.
         self._open_item = None
         self._led_item = None
         self._elapsed = 0.0
@@ -26,6 +30,8 @@ class MedicationDrawerAdapter:
         """Arm one simulated HardwareFault on the next unlock attempt; return None."""
         self._fail_next_unlock = True
 
+    # dispensing.py dispense() calls unlockDrawer() and setLED() after approval.
+    # The controller asks for those actions without managing the drawer fields.
     def unlockDrawer(self, item):
         """Unlock item and reset timer; return True.
 
@@ -57,9 +63,8 @@ class MedicationDrawerAdapter:
         self._elapsed = 0.0
         return closed
 
-    # The timeout is supplied by ADCSystem; changing it within the supported range
-    # does not change the drawer interface. Early closure clears the open item, so
-    # further time advances cannot complete the same removal twice.
+    # To change the open duration, start with open_time in main.py ADCSystem.__init__().
+    # This class checks the allowed range in __init__() and closes the drawer below.
     def advanceTime(self, seconds):
         """Advance finite nonnegative seconds; close at the limit and return item or None.
 
@@ -69,6 +74,8 @@ class MedicationDrawerAdapter:
         if self._open_item is None:
             return None
         self._elapsed += seconds
+        # Time moves only when advanceTime() is called. Reaching the configured
+        # duration closes the drawer; there is no background countdown.
         if self._elapsed >= self._open_time:
             return self.closeDrawer()
         return None

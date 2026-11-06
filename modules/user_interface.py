@@ -1,6 +1,8 @@
 """Text-based interactive UI; the mock I/O adapter handles the terminal device."""
 
 
+# This module displays the terminal menu and asks for text input.
+# It does not decide whether medication requests are allowed.
 class UserInterface:
     """Owns terminal menu wording and request presentation.
 
@@ -8,6 +10,8 @@ class UserInterface:
     remain in their domain modules.
     """
 
+    # Change menu wording here. If adding a new option, add its action
+    # to main.py run_interactive() as well.
     MENU = """
 === ADC CLASSROOM SIMULATOR ===
  1. Log in (ID + PIN)
@@ -29,11 +33,12 @@ class UserInterface:
 """
 
     def __init__(self, adapter):
+        # The terminal reader is kept in _adapter. Callers use prompt() and
+        # displayStatus() without knowing how characters are read or printed.
         self._adapter = adapter
 
-    # Menu wording stays here; main.run_interactive dispatches the chosen command.
-    # Adding a command therefore affects both places, while changing the terminal
-    # device is handled by UserIOAdapter.
+    # main.py run_interactive() calls getUserRequest() to show this menu
+    # and receive the chosen option as text.
     def getUserRequest(self):
         """Display the menu and return a stripped choice string through the I/O adapter."""
         self._adapter.writeDisplay(self.MENU)

@@ -7,6 +7,8 @@ from tkinter import ttk
 from main import ADCSystem
 
 
+# This class turns form values into cabinet actions such as login and dispensing.
+# The cabinet modules still decide whether each action is allowed.
 class GUIActions:
     """Translate form input into existing system calls; contains no dispensing rules.
 
@@ -17,15 +19,20 @@ class GUIActions:
         self.system = system
 
     def login(self, employee_id, pin):
+        """Strip employee_id and validate PIN; return success text or raise ValueError."""
         status = self.system.status()
-        # Same availability guard used by the terminal login workflow.
         if status['mode'] == 'REPAIR' or not status['power']['operational']:
             raise ValueError('ADC is not available for authenticated dispensing')
         if not self.system.auth.authenticate(employee_id.strip(), pin):
             raise ValueError('Authentication rejected. Check your employee ID and four-digit PIN.')
         return 'Authenticated. Select an item and request a quantity.'
 
+    # ADCGUI._dispense() calls this with the selected item and quantity text.
+    # This converts the quantity to a number, then asks DispensingController to approve it.
     def dispense(self, item, quantity):
+        """Parse quantity as an integer and request item; return approval text.
+
+        Raise ValueError for invalid text or a rejected dispensing request."""
         try:
             count = int(quantity)
         except ValueError:
@@ -37,6 +44,9 @@ class GUIActions:
         return detail
 
     def record_removal(self, quantity):
+        """Parse quantity as the total removed; return confirmation text.
+
+        Raise ValueError for invalid input or a total outside the approved request."""
         try:
             count = int(quantity)
         except ValueError:
@@ -45,11 +55,17 @@ class GUIActions:
         return f'Recorded total removed: {count}. Inventory updates when the drawer closes.'
 
     def close_drawer(self, quantity):
+        """Record quantity, close the drawer, and return remaining-stock text.
+
+        Propagate removal ValueError or hardware closure RuntimeError."""
         self.record_removal(quantity)
         remaining = self.system.dispensing.closeDrawer()
         return f'Drawer closed. Remaining inventory for that item: {remaining}.'
 
     def advance_time(self, seconds):
+        """Parse seconds as a float; advance simulation and return closure feedback.
+
+        Invalid time raises ValueError; failed closure raises RuntimeError."""
         try:
             elapsed = float(seconds)
         except ValueError:
@@ -59,34 +75,42 @@ class GUIActions:
                 else 'Time advanced; drawer unchanged.')
 
     def end_session(self):
+        """End the active session and return feedback; propagate invalid-state ValueError."""
         self.system.end_session()
         return 'Session ended. Inventory sent or queued for the monitoring system.'
 
     def toggle_connection(self):
+        """Invert connection availability through ADCSystem; return connection feedback."""
         connected = not self.system.communication.getConnectionStatus()
         self.system.set_connection(connected)
         return 'Monitoring connection restored.' if connected else 'Monitoring connection lost.'
 
+    # The Inject Hardware Fault button calls this to enter REPAIR mode.
+    # It reports a fault directly; it does not simulate a failed unlock attempt.
     def inject_fault(self):
-        # This injects a fault report; the mode manager blocks subsequent dispensing.
+        """Report a maintenance-required fault and return repair feedback."""
         self.system.modes.reportFault('Simulated drawer lock hardware fault', maintenance_required=True)
         return 'Fault logged. Repair Mode is active.'
 
     def maintenance(self):
+        """Return permission text in REPAIR; otherwise raise ValueError."""
         if not self.system.modes.maintenancePermitted():
             raise ValueError('Maintenance denied: only permitted in Repair Mode.')
         return 'Maintenance permitted. Use Complete Repair when finished.'
 
     def complete_repair(self):
+        """Clear the fault and return resulting-mode text; propagate ValueError if denied."""
         mode = self.system.modes.completeRepair()
         return f'Repair completed. Mode: {mode}.'
 
     def toggle_power(self):
+        """Invert direct-power availability and return the selected-source text."""
         direct = self.system.status()['power']['source'] == 'DIRECT'
         status = self.system.set_power(not direct)
         return f"Power source: {status['source']}."
 
     def snapshot(self):
+        """Return detached system status, inventory, and up to 200 events from 30 days."""
         return (self.system.status(), self.system.inventory.getInventory(),
                 self.system.logger.getEvents(30)[-200:])
 
@@ -108,7 +132,10 @@ class GUIActions:
         return rows
 
 
+# This class keeps the window layout, buttons, and displayed values together.
+# Start in __init__() to change the controls, or refresh() to change their display.
 class ADCGUI:
+    """Build and refresh Tk widgets around an injected or default ADCSystem."""
     def __init__(self, root, system=None):
         self.root = root
         self.system = system if system is not None else ADCSystem()
@@ -220,26 +247,32 @@ class ADCGUI:
 
     @staticmethod
     def _entry(parent, label, variable, row, **options):
+        """Create a labeled entry bound to variable; forward options and return the widget."""
         ttk.Label(parent, text=label).grid(row=row, column=0, sticky='w', pady=3)
         entry = ttk.Entry(parent, textvariable=variable, **options)
         entry.grid(row=row, column=1, sticky='ew', padx=(8, 0), pady=3)
         return entry
 
     def _button(self, parent, text, action, row, column, **grid_options):
+        """Create a button routed through perform(); apply grid options and return it."""
         button = ttk.Button(parent, text=text, command=lambda: self.perform(text, action))
         button.grid(row=row, column=column, sticky='w', padx=(0, 8), pady=4, **grid_options)
         return button
 
     def _login(self):
+        """Run login feedback and clear the PIN field even after rejection."""
         try:
             self.perform('Login', lambda: self.actions.login(self.employee.get(), self.pin.get()))
         finally:
             self.pin.set('')
 
     def _dispense(self):
+        """Request the selected item and reset removed text only after approval."""
         if self.perform('Dispense', lambda: self.actions.dispense(self.item.get(), self.quantity.get())):
             self.removed.set('0')
 
+    # Buttons use perform() to run an action, show success or failure,
+    # and refresh the screen. The window does not change stock directly.
     def perform(self, label, action):
         """One callback boundary for errors, session audit, and display refresh."""
         success = False
@@ -256,8 +289,10 @@ class ADCGUI:
             self.refresh()
         return success
 
+    # This reads copies of cabinet status and stock. The window stores display
+    # values, while the cabinet modules keep the actual session and drawer state.
     def refresh(self):
-        # Display queries return snapshots; widgets do not own cabinet state.
+        """Rebuild status, drawer cards, event log, and message rows from current snapshots."""
         status, inventory, events = self.actions.snapshot()
         power = status['power']
         session = status['session']
@@ -307,8 +342,12 @@ class ADCGUI:
             self.messages.see(latest_low)
 
 
+# Each launch uses a fresh temporary state file that is deleted on exit.
+# Start here to change whether GUI sessions keep their data between launches.
 def main():
-    # Each GUI run is a fresh demo. Never overwrite the terminal's saved state.
+    """Run Tk with fresh temporary state; discard it after the window closes.
+
+    Ignore TclError from destroying an already closed root."""
     with tempfile.TemporaryDirectory(prefix='adc_gui_') as directory:
         root = tk.Tk()
         try:
@@ -318,7 +357,7 @@ def main():
             try:
                 root.destroy()
             except tk.TclError:
-                pass  # The user may already have closed the window.
+                pass
 
 
 if __name__ == '__main__':

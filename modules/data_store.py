@@ -4,6 +4,8 @@ from copy import deepcopy
 from pathlib import Path
 
 
+# This module saves and loads cabinet data in a local JSON file.
+# Other modules call saveRecord() and getRecord() without opening the file.
 class LocalDataStore:
     """Owns JSON serialization, file replacement, and stored-object ownership.
 
@@ -13,6 +15,9 @@ class LocalDataStore:
 
     def __init__(self, path="adc_state.json"):
         self.path = Path(path)
+        # The stored records are kept in _data; callers receive copies.
+        # Change max_dose or low_threshold here to change the starting item limits.
+        # An existing saved file overrides these starting values.
         self._data = {
             "inventory": {"ITEM-A": 12, "ITEM-B": 8},
             "max_dose": {"ITEM-A": 2, "ITEM-B": 3},
@@ -29,12 +34,19 @@ class LocalDataStore:
             self._data.update(saved)
         self._save()
 
+    # The file-writing details are hidden here. To replace JSON storage,
+    # start with this method and the file-loading code in __init__().
     def _save(self):
+        """Serialize state to a sibling temporary file, then replace the saved file.
+
+        Create parent directories as needed; filesystem errors propagate."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(self.path.suffix + ".tmp")
         temporary.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
         temporary.replace(self.path)
 
+    # event_logger.py recordEvent() calls saveRecord("events", entry).
+    # Events and sessions are added to their lists; other records are replaced.
     def saveRecord(self, record_type, data):
         """Copy and persist data; append events/sessions, replace other known records.
 
@@ -47,9 +59,8 @@ class LocalDataStore:
             raise ValueError(f"Unknown data record type: {record_type}")
         self._save()
 
-    # Copying on both read and write prevents a caller from silently changing
-    # stored records through an alias. Another storage backend can preserve these
-    # operations, though existing-file migration would need separate handling.
+    # This returns a copy, including any lists or dictionaries inside it.
+    # Callers must use saveRecord() to change the saved data.
     def getRecord(self, record_type, record_id=None):
         """Return a deep copy of a record or mapping entry (None if entry is absent).
 

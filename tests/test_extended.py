@@ -15,6 +15,8 @@ from modules.drawer_adapter import HardwareFault, MedicationDrawerAdapter
 from modules.user_io_adapter import UserIOAdapter
 
 
+# Boundary and injected-fault checks exercise public module operations.
+# Start here when changing timers, limits, or repair policy.
 class ExtendedADC(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

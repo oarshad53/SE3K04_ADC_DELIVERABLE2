@@ -1,6 +1,7 @@
 """ADC operational state; the battery supply is tracked separately."""
 
 
+# This module decides whether the ADC is in NORMAL, OFFLINE, or REPAIR mode.
 class FaultAndOperationalModeManager:
     """Owns operational transitions and repair precedence over connectivity.
 
@@ -13,6 +14,8 @@ class FaultAndOperationalModeManager:
     def __init__(self, logger):
         self._logger = logger
         self._connected = True
+        # The repair flag and current mode are kept here. Other modules use
+        # getMode(), reportFault(), and completeRepair() instead of changing these fields.
         self._repair_required = False
         self._mode = "NORMAL"
 
@@ -32,15 +35,17 @@ class FaultAndOperationalModeManager:
         self._mode = mode
         return mode
 
+    # main.py set_connection() calls this when the hospital connection changes.
     def setConnection(self, connected):
         """Update connectivity; return REPAIR if faulted, otherwise NORMAL/OFFLINE."""
         self._connected = bool(connected)
+        # A restored connection cannot clear a repair fault. To change which
+        # mode wins when problems overlap, start with this decision.
         self._mode = "REPAIR" if self._repair_required else ("NORMAL" if connected else "OFFLINE")
         return self._mode
 
-    # A repair-required fault takes precedence over connectivity. Reconnecting
-    # cannot clear it; completing repair returns to OFFLINE if the link is still down.
-    # Adding a mode also affects callers that interpret mode names, including the GUI.
+    # A fault needing maintenance puts the cabinet in REPAIR mode.
+    # dispensing.py dispense() calls this if the drawer fails to unlock.
     def reportFault(self, fault, maintenance_required=True):
         """Log fault; enter REPAIR if maintenance_required; return resulting mode."""
         self._logger.recordEvent(f"Detected fault: {fault}")
@@ -53,6 +58,8 @@ class FaultAndOperationalModeManager:
         """Return True only in REPAIR mode."""
         return self._mode == "REPAIR"
 
+    # gui.py GUIActions.complete_repair() calls this to clear the repair flag.
+    # The cabinet returns to OFFLINE if the hospital connection is still down.
     def completeRepair(self):
         """Clear repair state, log completion, return NORMAL/OFFLINE by connectivity.
 

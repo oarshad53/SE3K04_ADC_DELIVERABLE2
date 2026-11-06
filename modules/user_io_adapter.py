@@ -3,6 +3,8 @@ from getpass import getpass
 import os
 
 
+# This module reads terminal input and prints output.
+# It hides the operating-system details of reading and masking PIN characters.
 class UserIOAdapter:
     """Isolates terminal input/output and platform-specific PIN masking.
 
@@ -10,6 +12,8 @@ class UserIOAdapter:
     terminal reads, masks, or displays individual characters.
     """
 
+    # user_interface.py prompt() calls readText() to collect an answer.
+    # writeDisplay() prints messages; readID() and readPIN() collect login details.
     def readText(self, prompt):
         """Display prompt and return stripped terminal input; EOF/interrupt propagate."""
         return input(prompt).strip()
@@ -18,18 +22,20 @@ class UserIOAdapter:
         """Return stripped employee-ID input."""
         return self.readText("Employee ID: ")
 
-    # Terminal-specific masking, backspace, and cancellation stay behind readPIN.
-    # A replacement input device must preserve its returned string and interruption
-    # behavior so authentication and the application loop can remain unchanged.
+    # main.py run_interactive() calls readPIN() and sends the result to authentication.
+    # To change PIN masking or key handling, start here; PIN validation is elsewhere.
     def readPIN(self):
         """Return entered PIN; mask input on Windows, hide it on other platforms.
 
-        KeyboardInterrupt/EOFError propagate so the application can close cleanly."""
+        Windows input handles backspace, discards special-key sequences, and
+        accepts at most four digit characters. KeyboardInterrupt/EOFError
+        propagate so the application can close cleanly."""
         if os.name != "nt":
-            # Cross-platform fallback hides the characters rather than echoing stars.
             return getpass("4-digit PIN (hidden): ")
         import msvcrt
         print("4-digit PIN: ", end="", flush=True)
+        # Typed PIN characters stay in this local list until Enter is pressed.
+        # On Windows the screen shows stars rather than the digits.
         digits = []
         while True:
             key = msvcrt.getwch()
@@ -45,7 +51,7 @@ class UserIOAdapter:
                     digits.pop()
                     print("\b \b", end="", flush=True)
             elif key in ("\x00", "\xe0"):
-                msvcrt.getwch()  # discard a special-key sequence
+                msvcrt.getwch()
             elif key.isdigit() and len(digits) < 4:
                 digits.append(key)
                 print("*", end="", flush=True)

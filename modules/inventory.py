@@ -1,6 +1,8 @@
 """Tracks recorded item counts and reports changes through CommunicationManager."""
 
 
+# This module reads medication quantities, subtracts removed items,
+# and decides when to send a low-inventory warning.
 class InventoryManager:
     """Owns quantity updates, item-policy lookup, and low-stock notification rules.
 
@@ -12,12 +14,13 @@ class InventoryManager:
         self._store = store
         self._communication = communication
 
+    # This hides which stored records hold the maximum quantity and warning level.
+    # To change their starting values, see max_dose and low_threshold in data_store.py.
     def getItemPolicy(self, medication):
         """Return a detached policy mapping with maximum and low_threshold when configured.
 
         Missing settings are omitted; explicitly stored None values remain None.
         """
-        # callers know policy names, not persistence record names or layout.
         policy = {}
         for field, record in (("maximum", "max_dose"), ("low_threshold", "low_threshold")):
             values = self._store.getRecord(record)
@@ -32,13 +35,14 @@ class InventoryManager:
             raise ValueError("Unknown medication/item")
         return quantity
 
+    # Other modules get a copy of the quantities here. Editing that copy
+    # does not change saved stock; updateQuantity() performs the stock update.
     def getInventory(self):
         """Return a detached item-to-quantity mapping."""
         return self._store.getRecord("inventory")
 
-    # The controller supplies the removal total; this module owns the stock update
-    # and threshold comparison. Changing the equality boundary affects when alerts
-    # are emitted, including alerts queued while the monitoring connection is offline.
+    # dispensing.py _finish_close() calls updateQuantity() after the drawer
+    # closes, passing the item and the total number removed.
     def updateQuantity(self, medication, removed):
         """Subtract a nonnegative integer removal; persist and return remaining quantity.
 
@@ -56,10 +60,14 @@ class InventoryManager:
         inventory[medication] = after
         self._store.saveRecord("inventory", inventory)
         threshold = self._store.getRecord("low_threshold", medication)
+        # This sends a warning only when stock crosses from at or above the
+        # threshold to BELOW it. Start here to change when warnings are sent.
         if threshold is not None and before >= threshold and after < threshold:
             self._communication.sendLowInventory(medication, after)
         return after
 
+    # main.py end_session() calls this to send the current quantities
+    # to the simulated hospital system, or queue them while offline.
     def publishInventory(self):
         """Send/queue the current inventory snapshot; return delivery-status text."""
         return self._communication.sendInventory(self.getInventory())

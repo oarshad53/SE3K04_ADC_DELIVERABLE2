@@ -2,6 +2,8 @@
 from copy import deepcopy
 
 
+# This module simulates sending messages to the hospital system.
+# When the connection is down, it saves messages to send later.
 class CommunicationManager:
     """Owns mock delivery, buffering, and reconnection.
 
@@ -12,6 +14,8 @@ class CommunicationManager:
     def __init__(self, store):
         self._store = store
         self._connected = True
+        # Sent and waiting messages are kept in these private lists.
+        # They are held in memory and are lost when the program closes.
         self._received_by_hms = []
         self._pending = []
 
@@ -20,33 +24,37 @@ class CommunicationManager:
         return {"queued_messages": len(self._pending),
                 "hms_messages_received": len(self._received_by_hms)}
 
+    # gui.py GUIActions.monitoring_messages() reads these copies for the display.
+    # Changing a returned list cannot remove or rewrite the stored messages.
     def getMessages(self):
         """Return detached sent/queued lists of {type, payload} message snapshots.
 
         Lists preserve delivery order. Reading or editing them cannot send, delete,
         or alter transport messages. No network connection is made by this mock.
         """
-        # presentation depends on this view, never on the transport's queues.
         return {"sent": deepcopy(self._received_by_hms), "queued": deepcopy(self._pending)}
 
     def getConnectionStatus(self):
         """Return whether the mock monitoring connection is available."""
         return self._connected
 
-    # ADCSystem coordinates this transport transition with the operational mode.
-    # Queued messages retain their order across reconnection. A real asynchronous
-    # transport would also need defined retry/failure semantics for its callers.
+    # main.py set_connection() calls this. Reconnecting sends all waiting
+    # messages in order and empties the waiting list.
     def setConnection(self, connected):
         """Set connection availability; flush queued messages on reconnect; return bool."""
         was_connected = self._connected
         self._connected = bool(connected)
         if self._connected and not was_connected:
-            # Immediate in this simulation; this does not prove real-time performance.
             self._received_by_hms.extend(self._pending)
             self._pending.clear()
         return self._connected
 
+    # sendInventory(), sendLowInventory(), and sendEvent() all use this helper.
+    # Start here to change how messages are sent or held while offline.
     def _send(self, kind, payload):
+        """Copy payload into a typed message; append to delivery or pending list.
+
+        Return "sent" or "queued (offline)" according to connection availability."""
         message = {"type": kind, "payload": deepcopy(payload)}
         if self._connected:
             self._received_by_hms.append(message)
@@ -54,6 +62,8 @@ class CommunicationManager:
         self._pending.append(message)
         return "queued (offline)"
 
+    # inventory.py publishInventory() calls sendInventory() with current stock.
+    # The caller does not need to decide whether to send now or wait.
     def sendInventory(self, inventory):
         """Send/queue an inventory mapping snapshot; return delivery-status text."""
         return self._send("inventory_update", inventory)

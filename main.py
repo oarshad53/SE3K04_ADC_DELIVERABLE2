@@ -21,6 +21,8 @@ from modules.user_interface import UserInterface
 from modules.user_io_adapter import UserIOAdapter
 
 
+# This class creates the cabinet modules and connects them to each other.
+# gui.py main() creates an ADCSystem for the window to use.
 class ADCSystem:
     """Composition root: wires modules and coordinates system-wide actions.
 
@@ -36,8 +38,8 @@ class ADCSystem:
         self.power = PowerMonitor()
         self.auth = AuthenticationAndAccessControl(self.store, self.logger)
         self.inventory = InventoryManager(self.store, self.communication)
-        # The open duration is configuration; the drawer adapter owns timing
-        # and closure behavior independently of the selected duration.
+        # Change open_time here to change how long a drawer may stay open.
+        # The drawer adapter currently accepts a value greater than zero and at most 15.
         self.drawer = MedicationDrawerAdapter(open_time=15)
         self.dispensing = DispensingController(
             self.auth, self.inventory, self.drawer,
@@ -46,9 +48,10 @@ class ADCSystem:
         self.hardware_io = UserIOAdapter()
         self.ui = UserInterface(self.hardware_io)
 
+    # GUIActions.toggle_connection() in gui.py calls this. Both message delivery
+    # and NORMAL/OFFLINE mode must be told about the connection change.
     def set_connection(self, connected):
         """Set mock transport and mode connectivity, log transition; return mode."""
-        # Transport recovery and operational-mode policy have separate owners.
         self.communication.setConnection(connected)
         result = self.modes.setConnection(connected)
         self.logger.recordEvent("Monitoring connection restored" if connected else "Monitoring connection lost")
@@ -68,6 +71,8 @@ class ADCSystem:
         result = self.dispensing.advanceTime(seconds)
         return result
 
+    # Start here to change what happens when a user finishes.
+    # The drawer must be closed before inventory is sent and the user is logged out.
     def end_session(self):
         """Publish inventory and end session; return session ID. Raise ValueError if absent or a drawer request remains pending."""
         if self.auth.getSession() is None:
@@ -77,6 +82,8 @@ class ADCSystem:
         self.inventory.publishInventory()
         return self.auth.endSession()
 
+    # gui.py GUIActions.snapshot() reads this combined status for the screen.
+    # The modules return copies; changing this result cannot change cabinet state.
     def status(self):
         """Return detached mode, connection, power, drawer, session and delivery-count views."""
         return {
@@ -89,7 +96,12 @@ class ADCSystem:
         }
 
 
+# This loop turns terminal menu choices into calls to the cabinet modules.
+# Start here to add or change what a terminal option does.
 def run_interactive():
+    """Dispatch terminal choices until exit, EOF, or keyboard interruption.
+
+    Report rejected operations and continue; return None on normal exit."""
     adc = ADCSystem()
     adc.ui.displayStatus("Fictional sample items: ITEM-A, ITEM-B. Demo only; no real devices.")
     adc.ui.displayStatus("Demo credentials: N001 / 1234 or N002 / 4321")
@@ -165,6 +177,8 @@ def run_interactive():
             return
 
 
+# This runs a fixed example. run_interactive() and gui.py let a person
+# choose actions during the demonstration.
 def run_demo():
     """Quick repeatable scenario without changing the user's saved inventory."""
     with tempfile.TemporaryDirectory() as temp_dir:

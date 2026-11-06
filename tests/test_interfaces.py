@@ -7,6 +7,8 @@ from main import ADCSystem
 from modules.user_interface import UserInterface
 
 
+# These checks mutate returned snapshots, then query public interfaces again.
+# They make state ownership observable without accessing private attributes.
 class TestInterfaceIsolation(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

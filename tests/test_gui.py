@@ -8,6 +8,8 @@ from main import ADCSystem
 from gui import ADCGUI, GUIActions, main as gui_main
 
 
+# These callers exercise gui.py GUIActions and ADCGUI with mock widgets.
+# They verify presentation behavior without requiring a visible Tk window.
 class TestGUIActions(unittest.TestCase):
     def test_each_gui_launch_starts_fresh_and_discards_temporary_state(self):
         paths = []

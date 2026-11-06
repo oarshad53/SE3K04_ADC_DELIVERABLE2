@@ -7,6 +7,8 @@ from main import ADCSystem
 from modules.data_store import LocalDataStore
 
 
+# These end-to-end checks call main.py ADCSystem and its public collaborators.
+# Use closure, reconnect, and repair scenarios to check a changed contract.
 class TestADC(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

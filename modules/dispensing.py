@@ -2,6 +2,8 @@
 from modules.drawer_adapter import HardwareFault
 
 
+# This module approves or rejects medication requests, opens the drawer,
+# and tells inventory how much was removed after the drawer closes.
 class DispensingController:
     """Owns approval rules and the pending dispensing transaction.
 
@@ -16,15 +18,16 @@ class DispensingController:
         self._logger = logger
         self._modes = modes
         self._power = power
+        # The unfinished request is kept in _pending. Other modules use
+        # hasPendingRequest() and recordRemoval() instead of editing this record.
         self._pending = None
 
     def hasPendingRequest(self):
         """Return whether drawer closure still needs to complete a request."""
         return self._pending is not None
 
-    # Approval rules belong here; stock accounting and warning thresholds belong
-    # to InventoryManager. Keeping validation separate from actuation lets rejected
-    # requests leave drawer and inventory state untouched.
+    # Start here to change the approval rules. This checks login, repair mode,
+    # power, drawer access, requested quantity, and available stock.
     def validateRequest(self, medication, dose, sessionId):
         """Return (allowed: bool, reason: str) without changing state.
 
@@ -37,6 +40,8 @@ class DispensingController:
             return False, "No power is available"
         if self._pending is not None or self._drawer.getDrawerStatus()["accessible_item"] is not None:
             return False, "Another drawer is already accessible"
+        # The allowed quantity comes from inventory.getItemPolicy().
+        # To change its starting value, see max_dose in data_store.py.
         maximum = self._inventory.getItemPolicy(medication).get("maximum")
         if maximum is None:
             return False, "Unknown medication/item"
@@ -48,6 +53,8 @@ class DispensingController:
             return False, "Insufficient recorded inventory"
         return True, "Accepted"
 
+    # gui.py GUIActions.dispense() and main.py run_interactive() call this.
+    # They receive a success flag and a message explaining approval or rejection.
     def dispense(self, medication, dose, sessionId):
         """Return (accepted, detail); approved requests unlock and illuminate a drawer.
 
@@ -59,7 +66,6 @@ class DispensingController:
             return False, reason
         try:
             self._drawer.unlockDrawer(medication)
-            # Keep the request if a later actuator fails after access was granted.
             self._pending = {"item": medication, "requested": dose, "removed": 0, "session_id": sessionId}
             self._drawer.setLED(medication, True)
         except HardwareFault as exc:
@@ -68,6 +74,8 @@ class DispensingController:
         self._logger.recordEvent(f"Opened drawer for {medication} (request {dose})", sessionId)
         return True, "Approved drawer unlocked and illuminated"
 
+    # This records the TOTAL removed during one drawer opening.
+    # Calling it again replaces that total; stock has not changed yet.
     def recordRemoval(self, count):
         """Set and return total removed for this opening, not an incremental count.
 
@@ -86,10 +94,14 @@ class DispensingController:
         )
         return count
 
+    # Manual closure and timed closure both finish here. This is where
+    # updateQuantity() subtracts the recorded removal from inventory.
     def _finish_close(self, item):
+        """Commit matching removal, log closure, clear pending state; return stock.
+
+        Raise RuntimeError if item does not match a pending request."""
         if self._pending is None or self._pending["item"] != item:
             raise RuntimeError("Closed drawer has no matching request")
-        # cross-module call through an interface; no inventory dictionary mutation here.
         result = self._inventory.updateQuantity(item, self._pending["removed"])
         self._logger.recordEvent(
             f"Closed drawer {item}; removed {self._pending['removed']}; remaining {result}",

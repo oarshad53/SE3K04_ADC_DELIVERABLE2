@@ -2,6 +2,8 @@
 import math
 
 
+# This module tracks direct power and simulated battery time.
+# It tells other modules whether the cabinet still has power.
 class PowerMonitor:
     """Owns power-source state and simulated battery accounting.
 
@@ -9,9 +11,13 @@ class PowerMonitor:
     or the internal representation of remaining energy.
     """
 
+    # Change this value to change the starting battery duration.
+    # The current value represents ten hours.
     BATTERY_CAPACITY_SECONDS = 10 * 60 * 60
 
     def __init__(self):
+        # The power source and remaining battery time are kept here.
+        # Other modules call setDirectPower(), advanceTime(), and getPowerStatus().
         self._direct_power = True
         self._battery_remaining = self.BATTERY_CAPACITY_SECONDS
 
@@ -19,9 +25,8 @@ class PowerMonitor:
         """Set direct-power availability; return None; battery is not recharged."""
         self._direct_power = bool(available)
 
-    # Capacity changes are local to BATTERY_CAPACITY_SECONDS; callers depend on
-    # the operational flag rather than the battery calculation. At exhaustion,
-    # dispensing is blocked. Restoring direct power does not recharge this model.
+    # Battery time decreases only while using backup power.
+    # Restoring direct power stops the decrease but does not recharge the battery.
     def advanceTime(self, seconds):
         """Consume battery for finite nonnegative seconds only on backup power.
 
@@ -31,6 +36,8 @@ class PowerMonitor:
         if not self._direct_power:
             self._battery_remaining = max(0, self._battery_remaining - seconds)
 
+    # dispensing.py validateRequest() reads operational from this result
+    # to reject requests when there is no power. The returned dictionary is a copy.
     def getPowerStatus(self):
         """Return detached source, battery_remaining_seconds and operational values."""
         return {

@@ -2,6 +2,8 @@
 from datetime import datetime, timezone, timedelta
 
 
+# This module records what happened, when it happened, and the session involved.
+# It saves events locally and can send them to the hospital system.
 class EventLogger:
     """Owns event construction, UTC timestamps, and date filtering.
 
@@ -13,11 +15,12 @@ class EventLogger:
         self._store = store
         self._communication = communication
 
-    # A shared event format keeps session activity comparable across modules.
-    # Changing public event fields also affects GUI formatting and persisted-record
-    # readers; changing timestamp handling must preserve date filtering.
+    # authentication.py authenticate() calls recordEvent() after a successful login.
+    # Callers provide the event text and session ID; this method adds the time.
     def recordEvent(self, event, sessionId=None):
         """Persist/forward a UTC timestamped event; return its detached event dictionary."""
+        # The event fields and timestamp format are chosen here.
+        # Start here if each recorded event needs another piece of information.
         entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "session_id": sessionId,
@@ -28,6 +31,8 @@ class EventLogger:
             self._communication.sendEvent(entry)
         return entry
 
+    # gui.py GUIActions.snapshot() calls getEvents(30) to read recent events.
+    # Change the days argument to show a different time window; it does not delete logs.
     def getEvents(self, days=30):
         """Return copied events within the last days days, in storage order.
 
@@ -36,6 +41,8 @@ class EventLogger:
             raise ValueError("days must be nonnegative")
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         result = []
+        # The data store supplies copies, so changing a returned event
+        # does not alter the saved log.
         for event in self._store.getRecord("events"):
             timestamp = datetime.fromisoformat(event["timestamp"])
             if timestamp >= cutoff:
