@@ -26,6 +26,10 @@ class LocalDataStore:
             "demo_pins": {"N001": "1234", "N002": "4321"},
             "events": [],
             "sessions": [],
+            "transport": {"pending": [], "acknowledged": []},
+            "fault_state": {},
+            "pending_dispense": None,
+            "completed_dispenses": [],
         }
         if self.path.exists():
             saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -51,13 +55,36 @@ class LocalDataStore:
         """Copy and persist data; append events/sessions, replace other known records.
 
         Return None. Unknown record types raise ValueError; filesystem errors propagate."""
+        previous = deepcopy(self._data)
         if record_type in ("events", "sessions"):
             self._data[record_type].append(deepcopy(data))
-        elif record_type in ("inventory", "max_dose", "low_threshold", "authorized_ids", "demo_pins"):
+        elif record_type in ("inventory", "max_dose", "low_threshold", "authorized_ids", "demo_pins", "transport", "fault_state", "pending_dispense"):
             self._data[record_type] = deepcopy(data)
         else:
             raise ValueError(f"Unknown data record type: {record_type}")
-        self._save()
+        try:
+            self._save()
+        except Exception:
+            self._data = previous
+            raise
+
+    def commitDispense(self, item, removed, transaction_id, event):
+        """Atomically commit stock, audit event and transaction completion exactly once."""
+        if transaction_id in self._data["completed_dispenses"]:
+            return self._data["inventory"][item]
+        if type(removed) is not int or removed < 0 or removed > self._data["inventory"][item]:
+            raise ValueError("Invalid removal quantity")
+        previous = deepcopy(self._data)
+        self._data["inventory"][item] -= removed
+        self._data["events"].append(deepcopy(event))
+        self._data["pending_dispense"] = None
+        self._data["completed_dispenses"].append(transaction_id)
+        try:
+            self._save()
+        except Exception:
+            self._data = previous
+            raise
+        return self._data["inventory"][item]
 
     # This returns a copy, including any lists or dictionaries inside it.
     # Callers must use saveRecord() to change the saved data.

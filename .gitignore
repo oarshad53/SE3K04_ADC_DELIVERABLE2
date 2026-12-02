@@ -4,6 +4,9 @@ __pycache__/
 .pytest_cache/
 adc_state.json
 adc_state.json.tmp
+data/
+.coverage*
+reports/coverage_html/
 
 # Local review summaries and assistant outputs
 TESTING_SUMMARY.md

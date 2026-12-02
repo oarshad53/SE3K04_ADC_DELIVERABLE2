@@ -1,5 +1,6 @@
 """Records local events; optionally forwards them through the communications interface."""
 from datetime import datetime, timezone, timedelta
+from uuid import uuid4
 
 
 # This module records what happened, when it happened, and the session involved.
@@ -17,19 +18,29 @@ class EventLogger:
 
     # authentication.py authenticate() calls recordEvent() after a successful login.
     # Callers provide the event text and session ID; this method adds the time.
-    def recordEvent(self, event, sessionId=None):
+    def recordEvent(self, event, sessionId=None, **fields):
         """Persist/forward a UTC timestamped event; return its detached event dictionary."""
         # The event fields and timestamp format are chosen here.
         # Start here if each recorded event needs another piece of information.
-        entry = {
+        entry = self.createEvent(event, sessionId, **fields)
+        self._store.saveRecord("events", entry)
+        self.forwardEvent(entry)
+        return entry
+
+    def createEvent(self, event, sessionId=None, **fields):
+        """Construct an event without writing, for an atomic dispensing commit."""
+        return {
+            **fields,
+            "id": str(uuid4()),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "session_id": sessionId,
             "event": str(event),
         }
-        self._store.saveRecord("events", entry)
+
+    def forwardEvent(self, entry):
+        """Forward a previously committed event; durable transport recovers enqueue gaps."""
         if self._communication is not None:
             self._communication.sendEvent(entry)
-        return entry
 
     # gui.py GUIActions.snapshot() calls getEvents(30) to read recent events.
     # Change the days argument to show a different time window; it does not delete logs.

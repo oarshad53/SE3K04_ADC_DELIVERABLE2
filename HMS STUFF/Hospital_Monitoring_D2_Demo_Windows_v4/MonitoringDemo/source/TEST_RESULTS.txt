@@ -1,0 +1,9 @@
+Version 4 validation on Windows x64
+
+36 tests passed: python -m unittest -v test_demo.py test_ui.py test_boundaries.py
+Includes 21 domain/transport tests, 6 Tk widget checks and 9 boundary/report tests.
+Boundary checks verify copied-view safety, hidden revision/deduplication state, storage-port replacement for Alarm Management, no foreign underscore-field access in production code, Session expiry, compact default CSV versus explicit full audit export, changed-field inventory reports and the facade critical dual-approval workflow.
+Both packaged executables started and exited successfully. The packaged MS received three inventory snapshots over isolated loopback port 18807.
+The seven-page DOCX preview was visually inspected using an alternate renderer after the packaged LibreOffice renderer proved unavailable. Renderer marks exist only in internal PDF previews; no preview/PDF/renderer package is delivered, and the source DOCX was checked for absence of those marks.
+All MODULAR_DESIGN.txt source line references verified against the shipped source.
+No long-term availability or independent OS acceptance is claimed.

@@ -56,7 +56,8 @@ class AuthenticationAndAccessControl:
     # approving a request. It checks the session ID without seeing the PIN.
     def isAuthenticated(self, sessionId):
         """Return True only if sessionId matches the current active session."""
-        return self._active_session is not None and self._active_session["id"] == sessionId
+        return (self._active_session is not None and self._active_session["id"] == sessionId
+                and self._active_session["employee_id"] in self._store.getRecord("authorized_ids"))
 
     def endSession(self):
         """Log and clear the active session; return its ID, or raise ValueError if absent."""

@@ -1,5 +1,6 @@
 """Dose validation, exclusive drawer access, and completion on drawer closure."""
 from modules.drawer_adapter import HardwareFault
+from uuid import uuid4
 
 
 # This module approves or rejects medication requests, opens the drawer,
@@ -11,16 +12,21 @@ class DispensingController:
     InventoryManager. The controller does not own inventory storage.
     """
 
-    def __init__(self, auth, inventory, drawer, logger, modes, power):
+    def __init__(self, auth, inventory, drawer, logger, modes, power, store=None):
         self._auth = auth
         self._inventory = inventory
         self._drawer = drawer
         self._logger = logger
         self._modes = modes
         self._power = power
+        self._store = store
         # The unfinished request is kept in _pending. Other modules use
         # hasPendingRequest() and recordRemoval() instead of editing this record.
-        self._pending = None
+        self._pending = store.getRecord("pending_dispense") if store else None
+        if self._pending:
+            self._drawer.unlockDrawer(self._pending["item"])
+            self._drawer.setLED(self._pending["item"], True)
+            self._modes.reportFault("Interrupted dispense restored; confirm removal and close drawer before repair")
 
     def hasPendingRequest(self):
         """Return whether drawer closure still needs to complete a request."""
@@ -64,11 +70,18 @@ class DispensingController:
         if not allowed:
             self._logger.recordEvent(f"Dispensing request rejected: {reason}", sessionId)
             return False, reason
+        candidate = {"item": medication, "requested": dose, "removed": 0, "session_id": sessionId,
+                     "operator": (self._auth.getSession() or {}).get("employee_id"),
+                     "transaction_id": str(uuid4())}
+        if self._store:
+            self._store.saveRecord("pending_dispense", candidate)
         try:
             self._drawer.unlockDrawer(medication)
-            self._pending = {"item": medication, "requested": dose, "removed": 0, "session_id": sessionId}
+            self._pending = candidate
             self._drawer.setLED(medication, True)
         except HardwareFault as exc:
+            if self._pending is None and self._store:
+                self._store.saveRecord("pending_dispense", None)
             self._modes.reportFault(str(exc))
             return False, str(exc)
         self._logger.recordEvent(f"Opened drawer for {medication} (request {dose})", sessionId)
@@ -88,7 +101,10 @@ class DispensingController:
             raise ValueError("Removed quantity must be a nonnegative integer")
         if count > self._pending["requested"]:
             raise ValueError("Removed quantity cannot exceed the approved request")
-        self._pending["removed"] = count
+        candidate = dict(self._pending, removed=count)
+        if self._store:
+            self._store.saveRecord("pending_dispense", candidate)
+        self._pending = candidate
         self._logger.recordEvent(
             f"Recorded removal total for {self._pending['item']}: {count}", self._pending["session_id"]
         )
@@ -102,11 +118,28 @@ class DispensingController:
         Raise RuntimeError if item does not match a pending request."""
         if self._pending is None or self._pending["item"] != item:
             raise RuntimeError("Closed drawer has no matching request")
-        result = self._inventory.updateQuantity(item, self._pending["removed"])
-        self._logger.recordEvent(
-            f"Closed drawer {item}; removed {self._pending['removed']}; remaining {result}",
-            self._pending["session_id"],
-        )
+        pending = self._pending
+        if self._store:
+            remaining = self._inventory.getQuantity(item) - pending["removed"]
+            event = self._logger.createEvent(
+                f"Closed drawer {item}; removed {pending['removed']}; remaining {remaining}", pending["session_id"],
+                type="dispensing", item=item, quantity=pending["removed"], stock_after=remaining,
+                operator=pending.get("operator"), transaction_id=pending["transaction_id"])
+            try:
+                result = self._inventory.completeDispense(item, pending["removed"], pending["transaction_id"], event)
+            except Exception:
+                if self._store.getRecord("pending_dispense") is None:
+                    self._pending = None
+                raise
+            # Stock+audit already committed; a later transport error must never subtract twice.
+            self._pending = None
+            self._logger.forwardEvent(event)
+        else:
+            result = self._inventory.updateQuantity(item, pending["removed"])
+            self._logger.recordEvent(
+                f"Closed drawer {item}; removed {pending['removed']}; remaining {result}", pending["session_id"],
+                type="dispensing", item=item, quantity=pending["removed"], stock_after=result,
+                operator=pending.get("operator"))
         self._pending = None
         return result
 
@@ -121,6 +154,8 @@ class DispensingController:
             self._modes.reportFault(str(exc))
             raise RuntimeError(f"Drawer closure failed: {exc}") from exc
         if closed is None:
+            if self._pending is not None:
+                return self._finish_close(self._pending["item"])
             raise ValueError("No drawer is open")
         return self._finish_close(closed)
 

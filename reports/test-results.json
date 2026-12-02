@@ -1,0 +1,462 @@
+{
+  "started_utc": "2026-12-02T18:05:11.589887+00:00",
+  "finished_utc": "2026-12-02T18:05:49.404445+00:00",
+  "python": "3.14.10 (tags/v3.14.10:b703b2c, Oct 25 2026, 17:36:52) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "tests_run": 112,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "successful": true,
+  "elapsed_seconds": 37.814558,
+  "tests": [
+    {
+      "id": "tests.test_adc.TestADC.test_backup_power_duration",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_dispense_and_persist_inventory_after_closure",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_fault_and_repair_guard",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_monitoring_offline_and_recovery",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_reject_excess_quantity_and_double_drawer",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_timer_closes_drawer_and_does_not_change_inventory_if_none_removed",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_unauthorized_id_list_update_requires_connection",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_adc.TestADC.test_valid_and_invalid_authentication",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u01_unauthenticated_never_unlocks",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u02_repair_and_no_power_block_access",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u03_maximum_and_invalid_dose_boundaries",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u04_existing_drawer_is_exclusive",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u05_unknown_or_insufficient_stock",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u06_unlock_fault_enters_repair",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u07_led_failure_preserves_pending_transaction",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.ADCUnitTests.test_adc_u08_stock_commits_on_closure_once",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_failed_dispense_commit_retries_without_double_subtraction",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_fault_persists_and_reconnect_cannot_clear_it",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_interrupted_dispense_restores_repair_and_commits_once",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_revocation_blocks_existing_session",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_transport_ack_is_idempotent",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_transport_failed_ack_keeps_pending",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_transport_pending_survives_restart_and_requires_ack",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.DurableTransportTests.test_unprovisioned_identity_does_not_replace_ids",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e01_dispense_inventory_history_and_receipt",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e02_offline_operation_recovery_and_replay",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e03_major_alarm_requires_repair_and_technician",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e04_critical_two_distinct_roles",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e05_minor_fault_automatically_resolves",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e06_authorized_ids_cross_http_and_persist",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e07_low_stock_event_reaches_hms",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e08_http_rejects_bad_token_shape_and_route",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.EndToEndTests.test_e2e09_hms_restart_preserves_history_without_duplicate_effects",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u01_old_diagnostic_cannot_clear_alarm",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u02_wrong_correlation_is_rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u03_nonboolean_diagnostic_rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u04_malformed_event_is_logged_without_crash",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u05_unknown_category_quarantined",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u06_repeated_generic_event_has_one_durable_record",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u07_nonadmin_employee_update_denied",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_d3.MonitoringInputTests.test_hms_u08_missing_receipt_not_reported_successful",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_close_fault_is_logged_and_enters_repair",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_dose_boundaries_and_authentication",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_failed_ids_logged_individually_without_pin",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_interactive_normal_and_invalid_inputs",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_invalid_time_cannot_poison_timer_or_battery",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_led_failure_preserves_request_for_safe_closure",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_low_threshold_and_offline_delivery",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_no_inventory_message_for_nonexistent_session",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_other_drawer_and_insufficient_stock",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_persistence_across_actual_process_restart_and_old_logs",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_removal_validation_and_session_logging",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_repair_offline_precedence_and_power_exhaustion",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_timed_close_fault_is_logged_and_enters_repair",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_timer_limits_early_close_and_removal",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_unlock_fault_is_logged_and_blocks_dispensing",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_windows_pin_ctrl_c_cancels",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_extended.ExtendedADC.test_windows_pin_masks_and_backspaces",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_authentication_dose_and_exclusivity_cannot_be_bypassed",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_callback_refreshes_on_success_and_rejection",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_connection_and_power_controls_use_system_state",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_each_gui_launch_starts_fresh_and_discards_temporary_state",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_full_session_uses_existing_inventory_and_logs",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_invalid_form_values_preserve_drawer_and_inventory",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_low_inventory_crossings_and_delivery_visibility",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_panels_refresh_dynamic_limits_timers_and_mode_indicators",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_pin_cleared_after_failed_login_callback",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_recorded_total_used_by_timed_closure",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_gui.TestGUIActions.test_repair_and_maintenance_guards",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_alarm_storage_is_replaceable_without_sql",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_alarm_views_do_not_expose_or_mutate_internal_state",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_default_report_export_is_compact_full_audit_is_explicit",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_facade_critical_recovery_and_dual_approval_end_to_end",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_inventory_report_records_only_changed_fields",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_inventory_views_and_simulator_views_are_detached",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_monitor_snapshot_hides_clock_revision_and_backing_state",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_no_production_module_reaches_into_another_modules_private_fields",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_boundaries.BoundaryTests.test_session_owns_identity_and_expiry",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_alarm_category_explanations",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_all_manual_category_roles",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_authentication_and_otp",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_bad_timestamp_does_not_poison_revision",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_contextual_alarm_actions",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_critical_two_distinct_approvals",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_duplicate_and_repeat_raise",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_engine_end_to_end_auto_resolution_and_incidents",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_fault_and_expiry_prevent_resolution",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_five_second_tolerance_boundaries",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_freshness_and_connection_boundaries_are_independent",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_invalid_inventory_changes_do_not_change_stock",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_inventory_additive_restock_rename_dispense_and_persistence",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_inventory_restock_event_reaches_history",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_major_role_checks_and_record",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_minor_auto_resolves_without_ack",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_nickname_persistence_and_identity",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_partial_cabinet_and_nickname_report_filter",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_persistence",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_transaction_failure_does_not_resolve",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_domain.Tests.test_transport_and_request_response",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_administrator_only_factor_dialog",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_inline_admin_still_requires_correct_factor",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_inline_approval_reauthenticates_and_guide_names_next_step",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_inline_login_keeps_authentication_in_main_window",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_inventory_page_order_expansion_and_cabinet_columns",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_monitor_button_visibility_system_approval_and_search",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_simulator_drug_dialogs_and_restock",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_simulator_help_and_set_nickname",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_hms_ui.WidgetTests.test_tooltip_opens_and_hides",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_interfaces.TestInterfaceIsolation.test_inventory_policy_and_storage_copies_preserve_validation",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_interfaces.TestInterfaceIsolation.test_message_snapshots_cannot_rewrite_or_discard_offline_delivery",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_interfaces.TestInterfaceIsolation.test_session_and_system_status_cannot_change_authentication_or_hardware",
+      "result": "PASS"
+    },
+    {
+      "id": "tests.test_interfaces.TestInterfaceIsolation.test_terminal_presentation_uses_only_the_io_adapter",
+      "result": "PASS"
+    }
+  ]
+}

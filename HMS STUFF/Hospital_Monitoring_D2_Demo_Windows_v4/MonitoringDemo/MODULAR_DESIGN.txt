@@ -1,0 +1,146 @@
+HOSPITAL MONITORING SYSTEM MODULAR DESIGN
+Version 4 implemented reference
+
+Read this alongside source code. These are boundaries around decisions likely to change, not a sequence of process steps. A separate Python file alone does not prove information hiding.
+
+RUBRIC ALIGNMENT
+Decomposition and modularity: 20 points. Interfaces: 10. Running interactive solution: 20. On-the-spot change: 10. Individual understanding: 10. Total: 70. Source: supplied Deliverable 2 Demo Rubric, pages 1-4.
+
+DEPENDENCY FLOW
+MS Tkinter UI -> Engine application facade -> communication / monitoring / alarms / reporting / records
+Alarm Management -> Records public atomic-commit operation
+MS ADCLink -> loopback HTTP -> simulator transport -> Simulation -> InventoryBook
+Simulator Tkinter UI -> Simulation public operations
+Access / Session own authentication and session policy; widget helpers own hover presentation.
+
+Public dictionaries are explicit message/read-model contracts, not live module state. Callers may change a returned copy without changing the owner. Python underscores are a convention, not a security boundary; the production code and boundary tests enforce the intended access discipline.
+
+PERSISTENCE
+source/hms/storage.py, line 41, Records.commit_alarm
+Hides: SQL schema, connection lifetime, JSON encoding and atomic transactions.
+Public interface: record(kind, cabinet, actor, outcome, detail); load_state(key, default); save_states(states); commit_alarm(checkpoint, kind, cabinet, actor, outcome, detail); rows(); daily(); close().
+Semantics: Writes return normally only after commit. commit_alarm saves the lifecycle and audit entry together; failure rolls both back and propagates an exception. Reads are detached data.
+Anticipated change: Replace SQLite with another backend while preserving these operation semantics; callers do not issue SQL or begin transactions.
+
+ALARM MANAGEMENT
+source/hms/alarms.py, line 178, Alarms.actions
+Hides: Lifecycle representation, duplicate IDs, role permissions, evidence expiry and dual-approval policy.
+Public interface: raise_alarm(event); acknowledge(key, user); begin_recovery(key, user); evidence(key, result); approve(key, user, result); actions(key, user); snapshot(key=None); invalidate(key, reason).
+Semantics: Invalid roles, mismatched occurrences and abnormal/expired evidence cannot resolve an alarm. actions returns three booleans: acknowledge, check recovery, authenticate approval. snapshot omits deduplication lists and internal verification clocks.
+Anticipated change: Change resolution roles or severity priorities here and in the shared policy descriptions/tests, rather than coding role rules into GUI buttons.
+
+CABINET MONITORING
+source/hms/monitoring.py, line 79, CabinetMonitor.snapshot
+Hides: Accepted observation storage, revision ordering, monotonic receipt timing and freshness/connectivity calculations.
+Public interface: validate(message); ingest(cabinet_id, message); snapshot(); status(cabinet_id); checkpoint(); restore(saved); set_warning(id, message); connection_changes().
+Semantics: Accept messages only within inclusive +/-5-second sent-time tolerance. Data is stale strictly above 5 seconds; connection fault begins at 15 seconds without valid contact. Rejected revisions cannot poison the accepted state. Snapshots hide revision and contact-clock fields.
+Anticipated change: Adjust time policy or ordering without changing how the GUI obtains connection/freshness views.
+
+INVENTORY POLICY
+source/hms/inventory.py, line 109, InventoryBook.apply
+Hides: Item backing representation, stable-ID allocation, validation, stock bounds and additive-restock rules.
+Public interface: InventoryBook(items=None); snapshot(); clone(); apply(operation, item_id=None, value=None). Operations: add, rename, amount, restock, dispense.
+Semantics: apply validates a candidate before replacing owned state, returns item ID plus optional event data, and raises ValueError for invalid input or insufficient stock. Rename keeps identity and stock; amount changes future restocks; restock ADDS units and timestamps it. No database or GUI imports.
+Anticipated change: Change item validation or stock policy inside InventoryBook. Simulator persists a detached inventory checkpoint through its own fixture boundary.
+
+IDENTITY AND SESSIONS
+source/hms/access.py, line 71, Session.identity
+Hides: Password verification, TOTP details, identity copies and inactivity timeout.
+Public interface: Access.check_password(user, password); check_factor(code); authenticate(user, password, code); Session.start(identity), touch(), identity(), require(), clear().
+Semantics: Administrator identity reaches the GUI callback only after code verification. Other roles skip it. Session owns the 900-second inactivity rule and returns copied identity values; background polling does not count as user activity.
+Anticipated change: Replace password/TOTP mechanism or session expiry without spreading those mechanisms through monitoring or alarm logic.
+
+ADC COMMUNICATION CLIENT
+source/hms/communication.py, line 31, ADCLink.recovery
+Hides: Loopback URLs, HTTP requests, JSON and the demo peer header.
+Public interface: ADCLink(port=18765); snapshot(); recovery(cabinet, category, occurrence); respond(request_id, result).
+Semantics: Network timeout is 1.5 seconds. Returned dictionaries are newly decoded messages; connection errors propagate. recovery requests evidence; it does not repair hardware or resolve alarms.
+Anticipated change: A D3 adapter can normalize independently developed Part A messages into the same application inputs. A new protocol may also require contract agreement, not just changing a URL.
+
+REPORTING
+source/hms/reporting.py, line 43, summary
+Hides: Record selection, human summaries and CSV formats.
+Public interface: select(rows, scope, filters...); present(rows, names=None); summary(row); export(path, rows, full=False).
+Semantics: Default CSV and What changed show a concise action or actual changed fields. Full audit evidence is retained in storage and only included when full=True. Rendering a shorter report never deletes evidence.
+Anticipated change: Change export format or summary wording here; a new file type may also need a GUI file-picker label change.
+
+APPLICATION COORDINATOR
+source/hms/engine.py, line 293, Engine.request_recovery
+Hides: Worker queue, collaborator wiring, message dispatch and use-case orchestration.
+Public interface: start(); process(); close(); cabinet_views(filters...); alarm_views(user); alarm_view(key, user); acknowledge(key, user); request_recovery(key, user, callback); approve_alarm(key, user, callback); report_rows(scope, filters...); export_report(path, rows, full=False).
+Semantics: GUI calls this facade. Network work runs on a worker; callbacks are drained by process on the GUI thread. Domain modules decide permissions/timing; storage decides transactions. Returned views are detached display data.
+Anticipated change: Change scheduling or collaborator implementations through constructor injection without letting widgets reach into them.
+
+MS PRESENTATION
+source/monitoring_system.py, line 390, MonitoringWindow.check_recovery
+Hides: Tkinter widgets, pages, selection and dialogs.
+Public interface: MonitoringWindow(root, records, port, engine=None); event handlers call Engine public operations. Login and AdminFactor collect credentials through Access.
+Semantics: UI shows business values, permitted actions and concise reports. It does not read SQL connections, module backing dictionaries, transport queues or role maps. Hiding a button supplements, but does not replace, domain authorization.
+Anticipated change: Replace Tkinter layout while retaining the facade and domain modules.
+
+VIRTUAL ADC MODEL
+source/hms/simulation.py, line 51, Simulation.inventory_action
+Hides: Virtual cabinet state, fixture JSON persistence, test clock offsets, pending requests and fault flags.
+Public interface: cabinet_ids(); cabinet_view(id); set_online(id, value); connect_all(); inventory_action(...); set_nickname(...); raise_fault(...); set_normal(...); replay_alarm(id); toggle_freeze(id); request_status(id); receive_response(id, result); response(id); snapshot(); recover(request).
+Semantics: Owns the lock and returns deep copies. GUI and HTTP server use these operations rather than editing cabinet dictionaries. Inventory changes delegate to InventoryBook and persist before publication.
+Anticipated change: Replace virtual sensors or fixture storage without teaching GUI callbacks about backing state.
+
+SIMULATOR HTTP SERVER
+source/hms/simulator_transport.py, line 9, serve
+Hides: Server socket, route names, header checks and wire encoding.
+Public interface: serve(simulation, port=18765) returns the owned HTTP server; routes call Simulation public operations.
+Semantics: GET /snapshot; POST /recovery; POST /response. Bind loopback only. Bad demo token is rejected. It never writes private simulator dictionaries.
+Anticipated change: Swap local HTTP transport independently of the virtual cabinet model.
+
+SIMULATOR PRESENTATION
+source/simulator.py, line 234, SimulatorWindow.refresh_items
+Hides: Simulation controls, drug selection, dialogs and selected-stock display.
+Public interface: SimulatorWindow(root, simulation); handlers call Simulation operations; refresh_items reads a copied cabinet view.
+Semantics: Current inventory text updates when a drug is selected, renamed, restocked or dispensed. The GUI never owns stock arithmetic or persistence.
+Anticipated change: Change control layout without changing InventoryBook or the wire protocol.
+
+SHARED PRESENTATION HELPERS
+source/hms/widgets.py, line 107, CategoryTooltip
+Hides: Tooltip windows, delays and Treeview hover hit-testing.
+Public interface: Tooltip(widget, text); attach_tooltips(parent); CategoryTooltip(tree, column).
+Semantics: Button descriptions explain action/outcome. Category help is presentation of the documented policy; action permissions are supplied by Alarm Management, not computed in this module.
+Anticipated change: Change hover delay or appearance without changing alarm transitions.
+
+A CONCRETE MANUAL ALARM FLOW
+1. Simulation raises a fault and publishes a message through the server.
+2. ADCLink receives it; Engine validates timing via CabinetMonitor and dispatches Raise to Alarms.
+3. Alarms owns the new occurrence and audit transition; Records commits it.
+4. GUI obtains alarm_views(user), including permitted actions, without inspecting backing state.
+5. Resolve calls Engine.request_recovery, which asks Alarms to authorize/start verification, then uses ADCLink for fresh checks.
+6. Access verifies the approver; Engine obtains another check and calls Alarms.approve. Critical waits for two distinct required roles.
+7. Alarms calls Records.commit_alarm. State becomes resolved in memory only after state and evidence commit together.
+8. Reporting displays a short summary. Inspect full evidence still exposes the original audit record for inspection.
+
+EVIDENCE TO SHOW THE TA
+source/hms/alarms.py, line 16, Alarms._commit
+source/hms/storage.py, line 41, Records.commit_alarm
+source/hms/monitoring.py, line 79, CabinetMonitor.snapshot
+source/hms/engine.py, line 254, Engine.alarm_views
+source/test_boundaries.py, line 51, BoundaryTests.test_alarm_storage_is_replaceable_without_sql
+source/test_boundaries.py, line 158, BoundaryTests.test_no_production_module_reaches_into_another_modules_private_fields
+The in-memory test proves Alarm Management works against a second implementation of its storage port. It is not a claim that the complete GUI currently ships with a second database backend.
+
+ON-THE-SPOT CHANGE EXAMPLES
+Connection timeout 15 -> 20 seconds: change CONNECTION_TIMEOUT in common.py; enforcement stays in monitoring.py. Update label/help text, documented requirement/decision and boundary tests. Re-test just before and at 20 seconds. Behaviour is localized; descriptive text and traceability still require updates.
+Add an alarm category: update the shared category/wire contract and Alarm Management priority/authorization/recovery policy, simulator fault mapping, category description and tests. GUI action decisions remain delegated. This is a cross-module change, not a one-file claim.
+Replace SQLite: implement the Records operations with the same atomic state-plus-audit guarantee. Alarm Management and presentation should not change. Re-test storage failure, persistence, audit queries and daily reporting.
+Add PDF reports: change Reporting renderer and GUI export file type/label. Stored records and alarm rules should remain untouched. Re-test filter parity and retention of original evidence.
+
+TRACEABILITY POINTERS
+FR-AMA-01 / 01.1 / 01.2; NFR-SF-03; US-04/05 -> Alarms.raise_alarm/evidence/approve/actions -> alarm screen, minor auto-resolution and critical dual-approval tests.
+FR-CHM-01 / 01.1 / 01.2; NFR-SF-01; US-01/08/09 -> CabinetMonitor.ingest/status/snapshot -> 5-second stale, 15-second connection and timestamp-recovery tests.
+FR-COM-01/02; FR-REH-01 family; US-09/11/12 -> ADCLink + Engine.accept_snapshot/request handling -> local exchange demonstration. Full production peer authentication/retry semantics remain simplified.
+FR-ISU-01; US-03 -> InventoryBook + cabinet observations -> live inventory, rename, restock and dispense. Seven-day usage prediction is NOT implemented, so coverage is partial.
+FR-HDM-01; FR-REP-01 family; NFR-TR-01/02; US-02/06/10 -> Records + Reporting -> stored history, actual-change summaries, full evidence, default/audit exports.
+NFR-SEC-01/02/03 -> Access + Session -> password/role identities, admin code and 900-second expiry. These are demonstration accounts, not production identity infrastructure.
+
+CURRENT LIMITS
+All ADCs and sensors are virtual; Part A integration and deferred scheduling/configuration/task workflows are D3 work. This guide does not prove 90-day retention, 99% monthly availability, cross-platform compatibility, complete record-level privacy, seven-day estimation or full durable response retries. Keep the written D2 specification and implementation notes honest about these gaps.
+
+REHEARSAL RULE
+Every member should be able to open any module, name its hidden decision and public interface, trace a scenario across boundaries, and explain an anticipated change. The rubric assesses individual understanding, including code not personally written.

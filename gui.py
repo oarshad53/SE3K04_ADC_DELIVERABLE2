@@ -77,10 +77,14 @@ class GUIActions:
     def end_session(self):
         """End the active session and return feedback; propagate invalid-state ValueError."""
         self.system.end_session()
+        if hasattr(self.system.communication, 'pending'):
+            return 'Session ended. Inventory queued until HMS confirms durable receipt.'
         return 'Session ended. Inventory sent or queued for the monitoring system.'
 
     def toggle_connection(self):
         """Invert connection availability through ADCSystem; return connection feedback."""
+        if hasattr(self.system, 'toggle_link'):
+            return self.system.toggle_link()
         connected = not self.system.communication.getConnectionStatus()
         self.system.set_connection(connected)
         return 'Monitoring connection restored.' if connected else 'Monitoring connection lost.'
@@ -92,6 +96,15 @@ class GUIActions:
         self.system.modes.reportFault('Simulated drawer lock hardware fault', maintenance_required=True)
         return 'Fault logged. Repair Mode is active.'
 
+    def inject_category(self, category):
+        self.system.modes.reportFault('Demo ' + category + ' fault',
+            maintenance_required=not category.startswith('Minor'), category=category)
+        return category + ' raised. Open HMS Alarms & approvals to see it.'
+
+    def restore_minor(self, category):
+        self.system.modes.clearMinorFault(category)
+        return 'Minor condition restored. HMS will verify it and resolve automatically.'
+
     def maintenance(self):
         """Return permission text in REPAIR; otherwise raise ValueError."""
         if not self.system.modes.maintenancePermitted():
@@ -100,6 +113,8 @@ class GUIActions:
 
     def complete_repair(self):
         """Clear the fault and return resulting-mode text; propagate ValueError if denied."""
+        if self.system.dispensing.hasPendingRequest():
+            raise ValueError('Close the pending drawer before completing repair.')
         mode = self.system.modes.completeRepair()
         return f'Repair completed. Mode: {mode}.'
 
@@ -118,8 +133,10 @@ class GUIActions:
         """Format detached delivery snapshots for the existing monitoring panel."""
         rows = []
         delivery = self.system.communication.getMessages()
+        pending_label = ('PENDING RECEIPT' if hasattr(self.system.communication, 'pending')
+                         and self.system.communication.getConnectionStatus() else 'QUEUED (offline)')
         for status, messages in (('SENT', delivery['sent']),
-                                 ('QUEUED (offline)', delivery['queued'])):
+                                 (pending_label, delivery['queued'])):
             for message in messages[-100:]:
                 kind, payload = message['type'], message['payload']
                 if kind == 'low_inventory':
@@ -142,7 +159,7 @@ class ADCGUI:
         self.actions = GUIActions(self.system)
         root.title('Automated Dispensing Cabinet')
         root.geometry('1060x880')
-        root.minsize(1000, 860)
+        root.minsize(900, 600)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         style = ttk.Style(root)
@@ -150,8 +167,16 @@ class ADCGUI:
         style.configure('Heading.TLabel', font=('Segoe UI', 11, 'bold'))
         style.configure('TButton', padding=(9, 5))
 
-        page = ttk.Frame(root, padding=18)
-        page.grid(sticky='nsew')
+        viewport = tk.Canvas(root, highlightthickness=0)
+        viewport.grid(row=0, column=0, sticky='nsew')
+        page_scroll = ttk.Scrollbar(root, orient='vertical', command=viewport.yview)
+        page_scroll.grid(row=0, column=1, sticky='ns')
+        viewport.configure(yscrollcommand=page_scroll.set)
+        page = ttk.Frame(viewport, padding=18)
+        page_id = viewport.create_window((0, 0), window=page, anchor='nw')
+        page.bind('<Configure>', lambda event: viewport.configure(scrollregion=viewport.bbox('all')))
+        viewport.bind('<Configure>', lambda event: viewport.itemconfigure(page_id, width=event.width))
+        root.bind('<MouseWheel>', lambda event: viewport.yview_scroll(-int(event.delta / 120), 'units'), add='+')
         page.columnconfigure(0, weight=1)
         page.columnconfigure(1, weight=1)
         page.rowconfigure(6, weight=1)
@@ -204,6 +229,7 @@ class ADCGUI:
             self.drawer_cards[item] = card
 
         controls = ttk.LabelFrame(page, text='Simulation / Testing Controls', padding=10)
+        self.simulation_controls = controls
         controls.grid(row=5, column=0, columnspan=2, sticky='ew')
         self.seconds = tk.StringVar(root, value='15')
         ttk.Label(controls, text='Seconds').grid(row=0, column=0, sticky='w')
@@ -211,7 +237,7 @@ class ADCGUI:
         self._button(controls, 'Advance Simulated Time', lambda: self.actions.advance_time(self.seconds.get()), 0, 2)
         ttk.Label(controls, text='Record removal first if testing timed closure.').grid(row=0, column=3, columnspan=2, padx=10)
         self.connection_button = self._button(controls, 'Lose Connection', self.actions.toggle_connection, 1, 0, columnspan=2)
-        self._button(controls, 'Inject Hardware Fault', self.actions.inject_fault, 1, 2)
+        self.fault_button = self._button(controls, 'Inject Hardware Fault', self.actions.inject_fault, 1, 2)
         self._button(controls, 'Request Maintenance', self.actions.maintenance, 1, 3)
         self._button(controls, 'Complete Repair', self.actions.complete_repair, 1, 4)
         self.power_button = self._button(controls, 'Lose Direct Power', self.actions.toggle_power, 2, 0, columnspan=2)
@@ -323,7 +349,9 @@ class ADCGUI:
                                 f"Maximum quantity: {policy.get('maximum', 'Not configured')}    |    Low-inventory threshold: {policy.get('low_threshold', 'Not configured')}\n"
                                 f"{'UNLOCKED' if opened else 'LOCKED'}    |    LED: {'ON' if led else 'OFF'}\n{timer}",
                            background='#dcfce7' if opened else '#f1f5f9', foreground='#142b3f')
-        self.connection_button.configure(text='Lose Connection' if status['monitoring_connected'] else 'Restore Connection')
+        enabled = (self.system.communication.isEnabled() if hasattr(self.system.communication, 'isEnabled')
+                   else status['monitoring_connected'])
+        self.connection_button.configure(text='Lose Connection' if enabled else 'Restore Connection')
         self.power_button.configure(text='Lose Direct Power' if power['source'] == 'DIRECT' else 'Restore Direct Power')
         self.log.configure(state='normal')
         self.log.delete('1.0', 'end')

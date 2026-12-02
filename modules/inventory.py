@@ -71,3 +71,12 @@ class InventoryManager:
     def publishInventory(self):
         """Send/queue the current inventory snapshot; return delivery-status text."""
         return self._communication.sendInventory(self.getInventory())
+
+    def completeDispense(self, medication, removed, transaction_id, event):
+        """Persist one completed dispense together with its audit record."""
+        before = self.getQuantity(medication)
+        after = self._store.commitDispense(medication, removed, transaction_id, event)
+        threshold = self._store.getRecord("low_threshold", medication)
+        if threshold is not None and before >= threshold and after < threshold:
+            self._communication.sendLowInventory(medication, after)
+        return after

@@ -30,11 +30,11 @@ class ADCSystem:
     actions coordinate their interfaces without taking ownership of module state.
     """
 
-    def __init__(self, state_path="adc_state.json"):
+    def __init__(self, state_path="adc_state.json", communication_factory=CommunicationManager):
         self.store = LocalDataStore(state_path)
-        self.communication = CommunicationManager(self.store)
+        self.communication = communication_factory(self.store)
         self.logger = EventLogger(self.store, self.communication)
-        self.modes = FaultAndOperationalModeManager(self.logger)
+        self.modes = FaultAndOperationalModeManager(self.logger, self.store)
         self.power = PowerMonitor()
         self.auth = AuthenticationAndAccessControl(self.store, self.logger)
         self.inventory = InventoryManager(self.store, self.communication)
@@ -44,6 +44,7 @@ class ADCSystem:
         self.dispensing = DispensingController(
             self.auth, self.inventory, self.drawer,
             self.logger, self.modes, self.power,
+            store=self.store,
         )
         self.hardware_io = UserIOAdapter()
         self.ui = UserInterface(self.hardware_io)

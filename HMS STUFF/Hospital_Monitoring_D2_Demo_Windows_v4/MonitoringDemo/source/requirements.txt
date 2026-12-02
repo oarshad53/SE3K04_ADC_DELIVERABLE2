@@ -1,0 +1,2 @@
+# Runtime: Python 3.11+ with Tkinter and standard library only.
+# Optional executable builder: pyinstaller
