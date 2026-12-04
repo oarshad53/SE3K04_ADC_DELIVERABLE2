@@ -1,3 +1,8 @@
+> Archived notes for the original single-cabinet D3 baseline. The current multi-ADC v4
+> implementation and verification are described in README.md, MODULAR_DESIGN.txt,
+> CHANGES_v4.txt and TEST_RESULTS.txt. Statements below about one ADC and the old UI
+> describe that baseline and do not describe the current launchers.
+
 # Deliverable 3 implementation facts and report evidence
 
 This is supporting evidence, not the team's final report. Fill contributor names, work

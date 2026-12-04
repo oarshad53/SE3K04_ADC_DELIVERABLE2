@@ -67,6 +67,8 @@ class Tooltip:
 
 
 HELP = {
+    "Sign out / switch": "End this MS session; enter another account in the sign-in section. Monitoring continues.",
+    "Add employee": "Create a temporary employee account using the guided role, password and confirmation pages.",
     "Sign in with these credentials": "Validate the account and password shown above. Administrator also requires the current displayed verification code.",
     "Use Administrator": "Fill the administrator demo account and password. Enter the live code, then click Sign in.",
     "Use Technician": "Fill tech / TechDemo2026!. Click Sign in, then handle Major mechanical alarms or the technician part of Critical approval.",

@@ -1,0 +1,49 @@
+MULTI ADC DESIGN
+
+modules/: ADC authentication, dispensing, authoritative stock, power, drawer, fault,
+logging and JSON storage. Dispensing retains the original closure-before-stock commit.
+LocalDataStore owns file replacement and combined inventory/policy updates.
+
+fleet.py Cabinet: independent cabinet identity and management operations; no widgets.
+CabinetBridge: translates one cabinet domain to wire snapshots, statistics and commands.
+It extends the original adapter while retaining original recovery-occurrence checks.
+FleetLink: routing table for 10 distinct localhost HTTP endpoints, concurrent polling,
+per-cabinet recovery, receipts, employee lists and management. Failures remain per-peer.
+
+integration.py: shared HTTP server and durable communication. HTTP work dispatches
+through a queue to the ADC application thread, so network threads do not edit ADC state.
+
+hospital_monitoring/: original alarm, observation, authorization, storage and report
+policies. Engine owns orchestration/callbacks; GUI never directly performs HTTP or SQL.
+Records owns SQLite transactions; generic inbound events have durable receipt IDs.
+Alarms owns roles, occurrence deduplication, approval expiry and atomic resolution.
+CabinetMonitor owns freshness/connection timing and detached telemetry snapshots.
+
+fleet_ui.py: ADC presentation and extended MS presentation. Normal controls live in
+pages; simulated faults/tests live in bottom sections. Target cabinet is explicit.
+open_adc.py and open_ms.py are independent entry points bundled as Windows executables.
+
+Data: data/ADC-NN/state.json belongs to that ADC; data/monitoring.sqlite3 belongs to MS.
+Only copied status/observations/events cross HTTP. No shared in-memory stock is used
+between running ADC and MS processes. Each executable has its own Tk event loop.
+
+Anticipated changes: replace HTTP in FleetLink/adapter; change storage in datastore/
+Records; change recovery/clearance policy in Alarms; change widget layout in fleet_ui;
+change item limits in ADC configuration. The Python source remains readable/editable.
+
+Known limits: shared local demo token is not production command authorization. GUI
+requires Admin reauthentication for remote management, but independent production
+identity validation at the ADC boundary is future work. Management + its log have
+separate persistence steps; uncertainty is reported rather than automatically retried.
+
+V3: DispensingController owns requestQuantity, workflowView, openApproved and
+dispenseApproved. Atomic dispense commits retain a dispensed pending marker until
+closure. GUI buttons reflect domain state and do not calculate stock subtraction.
+
+V4: app_style applies a common theme to both processes. EmployeeWizard owns the
+role/credential/review dialog; Access owns ephemeral MS credential hashes; FleetLink
+holds the current temporary ADC PIN list only in memory and renews it over local HTTP.
+ADC authentication owns temporary PIN hashes and a five-second lease. No transient
+credential record is written to JSON/SQLite. Normal audit records retain accountability.
+Cabinet management uses public Engine operations and live copied item/policy views.
+The management target is explicit and page-local; testing uses Cabinet selection/prompt.

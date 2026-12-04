@@ -1,0 +1,12 @@
+MS and ADC interface revision
+- Battery percentage column follows State; missing observations show Unavailable.
+- Admin-only Add employee wizard: role, username/MS password+repeat/ADC PIN, confirmation.
+- Temporary credentials work in this MS and connected ADCs; no credential persistence.
+- ADC accounts expire within five seconds without MS refresh. Closing MS deletes its accounts.
+- Sign out / switch moved into sign-in section; top-right action buttons removed.
+- Target cabinet selector lives only inside Cabinet management.
+- Management mirrors ADC row selection, pop-up edits, additive restock and separate Add item.
+- Visible asynchronous pending, confirmed and error feedback; active Admin session required.
+- Matching shared theme for MS and ADC, including fonts, tables and button spacing.
+- ADC first tab is Logins; dispensing page contains no login controls.
+- Scrollable management page; bottom testing section remains visible.

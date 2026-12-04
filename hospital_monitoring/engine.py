@@ -250,17 +250,17 @@ class Engine:
         if error or not isinstance(value, dict) or value.get("received") is not True:
             self._last_error = "ADC event receipt unconfirmed; pending messages will be retried"
 
-    def distribute_authorized_ids(self, user, identifiers, callback):
+    def distribute_authorized_ids(self, user, identifiers, callback, cabinet="ADC-01"):
         if not user or user.get("role") != "Administrator":
             raise ValueError("Only an authenticated administrator may distribute employee IDs")
         if not isinstance(identifiers, list) or not identifiers or any(not isinstance(x, str) or not x.strip() for x in identifiers):
             raise ValueError("Provide a nonempty list of employee IDs")
-        self._records.record("authorization", "ADC-01", user["id"], "Distribution requested", {"identifiers": identifiers})
+        self._records.record("authorization", cabinet, user["id"], "Distribution requested", {"identifiers": identifiers})
         def received(value, error):
             ok = not error and isinstance(value, dict) and value.get("received") is True
-            self._records.record("authorization", "ADC-01", user["id"], "Receipt confirmed" if ok else "Delivery unconfirmed", {"error": error, "identifiers": identifiers})
+            self._records.record("authorization", cabinet, user["id"], "Receipt confirmed" if ok else "Delivery unconfirmed", {"error": error, "identifiers": identifiers})
             callback(ok, error if error else (None if ok else "ADC did not confirm receipt"))
-        self._call(self._link.authorize_ids, (identifiers,), received)
+        self._call(self._link.authorize_ids_for, (cabinet, identifiers), received) if hasattr(self._link,"authorize_ids_for") else self._call(self._link.authorize_ids, (identifiers,), received)
 
     def _label(self, key):
         c = self._monitor.snapshot().get(key, {})
@@ -441,3 +441,38 @@ class Engine:
             "queue_size": self._queue.qsize(),
             "rows": len(self._records.rows()),
         }
+
+    def refresh_now(self, callback):
+        def received(value,error):
+            if error: callback(False,error)
+            else:
+                self.accept_snapshot(value)
+                callback(True,None)
+        self._call(self._link.snapshot,(),received)
+
+    def manage_cabinet(self,user,cabinet,operation,item,value,callback):
+        if not user or user.get('role')!='Administrator': raise ValueError('Administrator required')
+        self._records.record('management',cabinet,user['id'],'Requested',{'operation':operation,'item':item,'value':value})
+        def received(result,error):
+            ok=not error and isinstance(result,dict) and result.get('received') is True
+            self._records.record('management',cabinet,user['id'],'Receipt confirmed' if ok else 'Outcome unconfirmed',{'operation':operation,'item':item,'error':error})
+            callback(ok,error or (None if ok else 'No confirmed receipt'))
+        self._call(self._link.manage,(cabinet,operation,item,value),received)
+
+    def usage_forecast(self):
+        import datetime as dt, json
+        today=dt.datetime.now(dt.timezone.utc).date();start=today-dt.timedelta(days=7)
+        rows=self._records.rows();totals={};dates={}
+        for row in rows:
+            try:
+                day=dt.datetime.fromisoformat(row['time'].replace('Z','+00:00')).date()
+                cabinet=row['cabinet']
+                if cabinet:dates[cabinet]=min(day,dates.get(cabinet,day))
+                detail=json.loads(row['detail'])
+                if row['kind']=='dispensing':
+                    observed=detail.get('observedAt',row['time'])
+                    day=dt.datetime.fromisoformat(observed.replace('Z','+00:00')).astimezone(dt.timezone.utc).date()
+                    if start<=day<today:
+                        key=(cabinet,detail.get('item','?'));totals[key]=totals.get(key,0)+detail.get('quantity',0)
+            except (ValueError,TypeError,KeyError):continue
+        return [{'cabinet':c['id'],'item':item,'estimated_units_per_day':round(totals.get((c['id'],item),0)/7,2) if dates.get(c['id'],today)<=start else None,'status':'Estimate from recorded history; gaps may undercount' if dates.get(c['id'],today)<=start else 'Insufficient history: seven complete UTC days required'} for c in self.cabinet_views() for item in c['inventory']]

@@ -1,0 +1,15 @@
+V4 verification
+135 tests passed, zero failures/errors, 71.654 seconds. Command: python verify.py.
+Verification confines cyclic Tk object cleanup to the main test thread.
+New checks: temporary MS username/password and ADC username/PIN authentication;
+role/duplicate/password validation; no persistent temporary account records;
+ADC lease expiry invalidates access; fresh MS instance cannot authenticate prior users;
+Admin-only Add employee visibility; management restock and asynchronous confirmation;
+battery column placement/value; ADC Logins tab first.
+MS dashboard, management, ADC Logins and role/credential wizard pages inspected.
+Unsigned Windows executables may be blocked by Smart App Control; Python batch
+launchers are included. No production security or physical hardware certification.
+Release smoke passed: packaged ADC-09 and ADC-10 were independent processes; MS
+Python launcher received and persisted both inventories.
+
+Repository-root verification repeated before push: 135 tests passed in 69.033 seconds.

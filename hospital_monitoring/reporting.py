@@ -13,7 +13,14 @@ SCOPES = [
 ]
 
 
-def select(rows, scope, cabinet="", actor="", category="", start="", end="", names=None):
+def select(rows, scope, cabinet="", actor="", category="", start="", end="", names=None, patient="", medication=""):
+    from datetime import datetime, timezone
+    def instant(value):
+        parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
+        if parsed.tzinfo is None:raise ValueError('Use timezone-aware timestamps')
+        return parsed.astimezone(timezone.utc)
+    lower=instant(start) if start else None;upper=instant(end) if end else None
+    if lower and upper and lower>=upper:raise ValueError('End must follow start')
     result = []
     for r in rows:
         if scope == "Operational records" and r["kind"] == "incident":
@@ -32,9 +39,12 @@ def select(rows, scope, cabinet="", actor="", category="", start="", end="", nam
             continue
         if category and category not in r["detail"]:
             continue
-        if start and r["time"] < start:
+        detail=json.loads(r['detail']) if isinstance(r['detail'],str) else r['detail']
+        if patient and patient.casefold() not in str(detail.get('patient','')).casefold():continue
+        if medication and medication.casefold() not in (str(detail.get('item',''))+' '+str(detail.get('drug_name',''))).casefold():continue
+        if lower and instant(r['time']) < lower:
             continue
-        if end and r["time"] >= end:
+        if upper and instant(r["time"]) >= upper:
             continue
         result.append(r)
     return result

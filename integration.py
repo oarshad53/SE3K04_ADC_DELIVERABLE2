@@ -214,12 +214,15 @@ def serve_adc(bridge, port=18765):
             pass
 
         def reply(self, status, result):
-            body = json.dumps(result).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            body = json.dumps(result).encode('utf-8')
+            try:
+                self.send_response(status)
+                self.send_header('Content-Type','application/json')
+                self.send_header('Content-Length',str(len(body)))
+                self.end_headers();self.wfile.write(body)
+            except OSError:
+                # A client that timed out/closed cannot receive a reply; its action remains unconfirmed.
+                return
 
         def route(self, operation, payload):
             if self.headers.get("X-Demo-Token") != TOKEN:
@@ -240,7 +243,7 @@ def serve_adc(bridge, port=18765):
             self.route("snapshot", {})
 
         def do_POST(self):
-            routes = {"/recovery": "recovery", "/ack": "ack", "/authorized-ids": "authorized_ids"}
+            routes = {"/recovery": "recovery", "/ack": "ack", "/authorized-ids": "authorized_ids", "/manage": "manage", "/response": "response", "/temporary-accounts": "temporary_accounts"}
             if self.path not in routes:
                 return self.reply(404, {"error": "Unknown route"})
             if self.headers.get("X-Demo-Token") != TOKEN:

@@ -13,6 +13,7 @@ class DispensingController:
     """
 
     def __init__(self, auth, inventory, drawer, logger, modes, power, store=None):
+        self._approved = None
         self._auth = auth
         self._inventory = inventory
         self._drawer = drawer
@@ -97,6 +98,8 @@ class DispensingController:
         """
         if self._pending is None:
             raise ValueError("No drawer is open")
+        if self._pending.get("dispensed"):
+            raise ValueError("Already dispensed; close the drawer without changing removal")
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError("Removed quantity must be a nonnegative integer")
         if count > self._pending["requested"]:
@@ -119,6 +122,12 @@ class DispensingController:
         if self._pending is None or self._pending["item"] != item:
             raise RuntimeError("Closed drawer has no matching request")
         pending = self._pending
+        if pending.get('dispensed'):
+            # Quantity/audit already committed on Dispense; closing must not subtract again.
+            self._store.saveRecord('pending_dispense',None)
+            self._pending=None
+            self._logger.recordEvent('Drawer secured after completed dispense',pending['session_id'],type='drawer',item=item)
+            return self._inventory.getQuantity(item)
         if self._store:
             remaining = self._inventory.getQuantity(item) - pending["removed"]
             event = self._logger.createEvent(
@@ -171,3 +180,42 @@ class DispensingController:
         if closed is not None:
             return self._finish_close(closed)
         return None
+
+    def requestQuantity(self, medication, dose, session_id):
+        self._approved=None
+        allowed,reason=self.validateRequest(medication,dose,session_id)
+        if not allowed:raise ValueError(reason)
+        self._approved={'item':medication,'requested':dose,'session_id':session_id}
+        return dict(self._approved)
+
+    def workflowView(self):
+        if self._pending:return {**self._pending,'stage':'Dispensed - close drawer' if self._pending.get('dispensed') else 'Drawer open'}
+        if self._approved:return {**self._approved,'stage':'Approved - open drawer'}
+        return {'stage':'Request dispense'}
+
+    def openApproved(self):
+        if not self._approved:raise ValueError('Request a quantity first')
+        a=self._approved
+        allowed,message=self.dispense(a['item'],a['requested'],a['session_id'])
+        self._approved=None
+        if not allowed:raise ValueError(message)
+        return 'Drawer opened. Click Dispense to release the approved quantity.'
+
+    def dispenseApproved(self):
+        if not self._pending:raise ValueError('Open the drawer first')
+        pending=dict(self._pending)
+        if pending.get('dispensed'):raise ValueError('This request was already dispensed; close the drawer')
+        if self._drawer.getDrawerStatus()['accessible_item']!=pending['item']:raise ValueError('Drawer is not open')
+        if not self._auth.isAuthenticated(pending['session_id']):raise ValueError('Session is no longer authorized')
+        if self._modes.getMode()=='REPAIR':raise ValueError('Repair required before dispensing')
+        if not self._power.getPowerStatus()['operational']:raise ValueError('No power is available')
+        count=pending['requested'];item=pending['item']
+        if count>self._inventory.getItemPolicy(item).get('maximum',0):raise ValueError('Quantity now exceeds maximum')
+        event=self._logger.createEvent(f'Dispensed {count} units of {item}',pending['session_id'],type='dispensing',item=item,quantity=count,stock_after=self._inventory.getQuantity(item)-count,operator=pending.get('operator'),transaction_id=pending['transaction_id'])
+        try:
+            remaining=self._inventory.completeDispense(item,count,pending['transaction_id'],event,keep_pending=True)
+        finally:
+            # Reconcile after any post-commit forwarding error so a retry cannot subtract twice.
+            self._pending=self._store.getRecord('pending_dispense')
+        self._logger.forwardEvent(event)
+        return {'item':item,'quantity':count,'remaining':remaining}

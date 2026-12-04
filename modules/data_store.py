@@ -13,7 +13,7 @@ class LocalDataStore:
     here. Copies on input and output prevent shared mutable records.
     """
 
-    def __init__(self, path="adc_state.json"):
+    def __init__(self, path="adc_state.json", ordered_items=False):
         self.path = Path(path)
         # The stored records are kept in _data; callers receive copies.
         # Change max_dose or low_threshold here to change the starting item limits.
@@ -30,12 +30,15 @@ class LocalDataStore:
             "fault_state": {},
             "pending_dispense": None,
             "completed_dispenses": [],
+            "metadata": {}, "configuration": {}, "schedules": [], "status_requests": [], "status_responses": {},
         }
         if self.path.exists():
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(saved, dict):
                 raise ValueError("The saved ADC state must be a JSON object")
             self._data.update(saved)
+        if ordered_items:
+            self.migrateItemIDs()
         self._save()
 
     # The file-writing details are hidden here. To replace JSON storage,
@@ -58,7 +61,7 @@ class LocalDataStore:
         previous = deepcopy(self._data)
         if record_type in ("events", "sessions"):
             self._data[record_type].append(deepcopy(data))
-        elif record_type in ("inventory", "max_dose", "low_threshold", "authorized_ids", "demo_pins", "transport", "fault_state", "pending_dispense"):
+        elif record_type in ("inventory", "max_dose", "low_threshold", "authorized_ids", "demo_pins", "transport", "fault_state", "pending_dispense", "metadata", "configuration", "schedules", "status_requests", "status_responses"):
             self._data[record_type] = deepcopy(data)
         else:
             raise ValueError(f"Unknown data record type: {record_type}")
@@ -68,7 +71,51 @@ class LocalDataStore:
             self._data = previous
             raise
 
-    def commitDispense(self, item, removed, transaction_id, event):
+    def migrateItemIDs(self):
+        """Migrate live item references atomically; preserve original audit/outbox payloads."""
+        import re, shutil
+        inventory=self._data['inventory']
+        used={key for key in inventory if re.fullmatch(r'Item[0-9]{2,}',key)}
+        mapping={};number=0
+        for key in inventory:
+            if key in used: mapping[key]=key;continue
+            while f'Item{number:02}' in used:number+=1
+            mapping[key]=f'Item{number:02}';used.add(mapping[key]);number+=1
+        if all(old==new for old,new in mapping.items()):return {}
+        previous=deepcopy(self._data)
+        backup=self.path.with_name(self.path.name+'.pre-item-ids.bak')
+        if self.path.exists() and not backup.exists():shutil.copy2(self.path,backup)
+        try:
+            for field in ('inventory','max_dose','low_threshold'):
+                self._data[field]={mapping.get(key,key):value for key,value in self._data[field].items()}
+            metadata=self._data['metadata'];updated={}
+            for key,value in metadata.items():
+                if key in mapping:
+                    value=deepcopy(value)
+                    if value.get('name',key)==key:value['name']=mapping[key]
+                updated[mapping.get(key,key)]=value
+            self._data['metadata']=updated
+            for key,new in mapping.items():self._data['metadata'].setdefault(new,{}).setdefault('name',new)
+            pending=self._data.get('pending_dispense')
+            if pending:pending['item']=mapping.get(pending['item'],pending['item'])
+            for schedule in self._data.get('schedules',[]):
+                schedule['item']=mapping.get(schedule.get('item'),schedule.get('item'))
+            self._data['configuration']['item_id_migration']=mapping
+            self._save()
+        except Exception:
+            self._data=previous
+            raise
+        return mapping
+
+    def updateInventoryConfiguration(self, inventory, metadata, maximum, thresholds):
+        previous = deepcopy(self._data)
+        self._data.update(inventory=deepcopy(inventory),metadata=deepcopy(metadata),max_dose=deepcopy(maximum),low_threshold=deepcopy(thresholds))
+        try: self._save()
+        except Exception:
+            self._data=previous
+            raise
+
+    def commitDispense(self, item, removed, transaction_id, event, keep_pending=False):
         """Atomically commit stock, audit event and transaction completion exactly once."""
         if transaction_id in self._data["completed_dispenses"]:
             return self._data["inventory"][item]
@@ -77,7 +124,7 @@ class LocalDataStore:
         previous = deepcopy(self._data)
         self._data["inventory"][item] -= removed
         self._data["events"].append(deepcopy(event))
-        self._data["pending_dispense"] = None
+        self._data["pending_dispense"] = dict(self._data["pending_dispense"], dispensed=True, removed=removed) if keep_pending else None
         self._data["completed_dispenses"].append(transaction_id)
         try:
             self._save()

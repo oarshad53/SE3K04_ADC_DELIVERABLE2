@@ -64,6 +64,7 @@ class CabinetMonitor:
             inventory=inventory,
             mode=message["mode"],
             nickname=message.get("nickname", ""),
+            telemetry=deepcopy(message.get("telemetry", {})),
         )
         return True
 
@@ -95,6 +96,7 @@ class CabinetMonitor:
                 "connection": connection,
                 "freshness": freshness,
                 "age": age,
+                "telemetry": deepcopy(c.get("telemetry",{})),
             }
         return result
 

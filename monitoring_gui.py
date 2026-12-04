@@ -126,11 +126,8 @@ class MonitoringWindow:
         root.title("Hospital Monitoring System | Deliverable 3")
         root.geometry(f"{min(1240, root.winfo_screenwidth()-40)}x{min(940, root.winfo_screenheight()-85)}+10+10")
         root.minsize(900, 600)
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("Treeview", rowheight=29)
-        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
-        style.configure("TButton", padding=(10, 6))
+        from app_style import apply_style
+        apply_style(root)
         page = ttk.Frame(root, padding=18)
         page.pack(fill="both", expand=True)
         header = ttk.Frame(page)
@@ -140,10 +137,8 @@ class MonitoringWindow:
         )
         self.user_label = tk.StringVar(value="Signed out")
         ttk.Label(header, textvariable=self.user_label).pack(side="right", padx=8)
-        ttk.Button(header, text="Sign in / switch", command=self.login).pack(side="right")
-        ttk.Button(header, text="Sign out", command=self.logout).pack(side="right")
-        ttk.Button(header, text="Authorize ADC employees", command=self.authorize_employees).pack(side="right")
         authbox = ttk.LabelFrame(page, text="1. Sign in / switch role — demo credentials", padding=8)
+        self.authbox=authbox
         authbox.pack(fill="x", pady=(8, 4))
         self.account = tk.StringVar(value="nurse")
         self.password = tk.StringVar(value="NurseDemo2026!")
@@ -163,11 +158,11 @@ class MonitoringWindow:
         ttk.Label(quick, text="Choose role, then Sign in. Admin enters the displayed code.").pack(side="left")
         ttk.Label(authbox, text="nurse / NurseDemo2026!    tech / TechDemo2026!    admin / AdminDemo2026!    pharm / PharmDemo2026!", foreground="#475569").grid(row=2, column=0, columnspan=8, sticky="w")
         self.employee_ids = tk.StringVar(value="N001,N002")
-        ids = ttk.Frame(authbox)
-        ids.grid(row=3, column=0, columnspan=8, sticky="w", pady=(5, 0))
-        ttk.Label(ids, text="ADC employees (admin only):").pack(side="left")
-        ttk.Entry(ids, textvariable=self.employee_ids, width=18).pack(side="left", padx=6)
-        ttk.Label(ids, text="Edit list, then Authorize ADC employees. Credentials above are checked again.").pack(side="left")
+        controls=ttk.Frame(authbox);controls.grid(row=3,column=0,columnspan=8,sticky='w',pady=4)
+        ttk.Button(controls,text='Sign out / switch',command=self.logout).pack(side='left')
+        self.employee_button=ttk.Button(controls,text='Add employee',command=self.add_employee)
+        from hospital_monitoring.widgets import Tooltip
+        Tooltip(self.employee_button,'Create a temporary employee account using the role, credentials and confirmation wizard.')
         self.connection = tk.StringVar(value="Waiting for virtual ADC simulator…")
         ttk.Label(page, textvariable=self.connection).pack(anchor="w", pady=(8, 4))
         self.request_status = tk.StringVar(value="2. Dispense in ADC > view Inventory here > see History. Raise a fault in ADC > open Alarms & approvals.")
@@ -223,13 +218,13 @@ class MonitoringWindow:
         ).pack(side="left", padx=5)
         self.cabtree = self.tree(
             dash,
-            ["Cabinet", "Connection", "State", "Freshness", "Alarm category", "Timestamp warning"],
-            [190, 140, 100, 160, 240, 260],
+            ["Cabinet", "Connection", "State", "Battery", "Freshness", "Alarm category", "Timestamp warning"],
+            [165, 130, 90, 90, 145, 200, 220],
         )
-        self.cab_category_help = CategoryTooltip(self.cabtree, "#5")
+        self.cab_category_help = CategoryTooltip(self.cabtree, "#6")
         ttk.Label(
             dash,
-            text="ADC-01 is integrated; other cabinet rows are unused. Lose Connection in ADC: Stale above 5 seconds, Connection fault at 15.",
+            text="Open ADC-01 through ADC-10 independently. Lose Connection in ADC: Stale above 5 seconds, Connection fault at 15.",
         ).pack(anchor="w", pady=8)
         ttk.Label(
             dash,
@@ -237,7 +232,7 @@ class MonitoringWindow:
         ).pack(anchor="w")
         ttk.Label(
             inventory,
-            text="Live inventory from ADC. ADC-01 opens automatically. Close a dispensing drawer in ADC to see its quantity change here.",
+            text="Live inventory from connected ADCs. Close a dispensing drawer in ADC to see its quantity change here.",
         ).pack(anchor="w", pady=(0, 10))
         inventory_frame = ttk.Frame(inventory)
         inventory_frame.pack(fill="both", expand=True)
@@ -320,6 +315,10 @@ class MonitoringWindow:
                 row=1, column=col * 3 + 1, columnspan=2
             )
         ttk.Button(filters, text="Apply", command=self.load_reports).grid(row=1, column=6, padx=4)
+        self.filter_patient=tk.StringVar();self.filter_medication=tk.StringVar()
+        for col,(label,var) in enumerate([('Patient',self.filter_patient),('Medication',self.filter_medication)]):
+            ttk.Label(filters,text=label).grid(row=2,column=col*3)
+            ttk.Entry(filters,textvariable=var,width=23).grid(row=2,column=col*3+1,columnspan=2)
         self.reporttree = self.tree(
             reports,
             ["UTC time", "Type", "Cabinet", "Actor", "What changed"],
@@ -407,6 +406,7 @@ class MonitoringWindow:
         self.touch()
         self.user_label.set(user["id"] + " · " + user["role"])
         self.engine.record_login(user)
+        self.update_employee_button()
         self.load_reports()
         if not switching_role:
             self.tabs.select(1)
@@ -548,7 +548,7 @@ class MonitoringWindow:
             for value in (self.start.get(), self.end.get()):
                 if value:
                     parse(value)
-            if self.start.get() and self.end.get() and self.start.get() >= self.end.get():
+            if self.start.get() and self.end.get() and parse(self.start.get()) >= parse(self.end.get()):
                 raise ValueError("End time must be after start time")
             self.report_rows = self.engine.report_rows(
                 self.scope.get(),
@@ -557,6 +557,7 @@ class MonitoringWindow:
                 category=self.filter_category.get(),
                 start=self.start.get(),
                 end=self.end.get(),
+                patient=self.filter_patient.get(), medication=self.filter_medication.get(),
             )
             self.reporttree.delete(*self.reporttree.get_children())
             for i, r in enumerate(self.report_rows):
@@ -640,7 +641,7 @@ class MonitoringWindow:
             for item_id, item in c["inventory"].items():
                 iid = key + "|" + item_id
                 wanted.add(iid)
-                values = [item["quantity"], item.get("last_restock") or "Never"]
+                values = [item["quantity"], item.get("last_restock") or "Not provided"]
                 if self.inventory_tree.exists(iid):
                     self.inventory_tree.item(iid, text=item["name"], values=values)
                 else:
@@ -650,6 +651,20 @@ class MonitoringWindow:
             for iid in self.inventory_tree.get_children(key):
                 if iid not in wanted:
                     self.inventory_tree.delete(iid)
+
+    def battery_label(self, cabinet):
+        power=cabinet.get('telemetry',{}).get('power',{})
+        remaining=power.get('battery_remaining_seconds')
+        if not isinstance(remaining,(int,float)):return 'Unavailable'
+        return f'{max(0,min(100,remaining/36000*100)):.0f}%'
+
+    def update_employee_button(self):
+        if self.user and self.user['role']=='Administrator':
+            if not self.employee_button.winfo_manager():self.employee_button.pack(side='left',padx=8)
+        else:self.employee_button.pack_forget()
+
+    def add_employee(self):
+        self.feedback.set('Employee wizard is available in the current multi-ADC launcher.')
 
     def freshness_label(self, fresh, age):
         return "Unavailable" if age is None else f"{fresh} ({age:.1f}s old)"
@@ -665,7 +680,7 @@ class MonitoringWindow:
             if self.engine.repeat_sound_required() and now - self.last_sound > 3:
                 self.root.bell()
                 self.last_sound = now
-            self.connection.set("CONNECTED to ADC — stock, events and alarms arrive automatically." if self.engine.connection_view()["connected"] else "LINK UNAVAILABLE — last stock retained. Restore Connection in ADC.")
+            self.connection.set("CONNECTED to available ADCs — stock, events and alarms arrive automatically." if self.engine.connection_view()["connected"] else "NO ADC LINK AVAILABLE — last stock retained. Restore Connection in ADC.")
             self.demo_code.set("Admin code: " + otp())
             if self._showing_private and not self.user:
                 self.logout()
@@ -688,6 +703,7 @@ class MonitoringWindow:
                             c["label"],
                             c["connection"],
                             c["mode"],
+                            self.battery_label(c),
                             self.freshness_label(c["freshness"], c["age"]),
                             c["alarm_category"],
                             c["warning"],
@@ -712,6 +728,7 @@ class MonitoringWindow:
                 if selection and self.alarmtree.exists(selection[0]):
                     self.alarmtree.selection_set(selection[0])
             self.update_buttons()
+            self.update_employee_button()
             if int(now) % 30 == 0:
                 self.engine.generate_daily_reports()
         except Exception as e:
